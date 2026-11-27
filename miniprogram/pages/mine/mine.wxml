@@ -1,24 +1,24 @@
 <view class="page mine">
   <!-- 用户信息卡 -->
   <view class="card mine-user">
-    <!-- 头像：微信 chooseAvatar 组件（自动内容安全审核） -->
+    <!-- 头像：圆形，点击选择/更换微信头像 -->
     <button class="mine-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
       <image wx:if="{{avatarUrl}}" class="mine-avatar-img" src="{{avatarUrl}}" mode="aspectFill"></image>
       <view wx:else class="mine-avatar">我</view>
     </button>
     <view class="mine-user-info">
-      <!-- 昵称：input type="nickname" 自动取微信昵称（未同意协议时也能用，纯本地） -->
+      <!-- 昵称：点击自动同步微信昵称，不允许手动修改 -->
       <input
         class="mine-nickname-input"
         type="nickname"
-        placeholder="点击填写昵称"
+        placeholder="点击同步微信昵称"
         value="{{nickname}}"
         bindblur="onNicknameInput"
       />
       <view wx:if="{{isLocalUser}}" class="muted">本地临时用户（未登录）</view>
       <view wx:else class="mine-openid-row">
         <text class="muted" style="word-break:break-all">openid：{{openid || '加载中…'}}</text>
-        <text class="mine-copy-btn" bindtap="onCopyOpenid">复制</text>
+        <view class="mine-copy-btn" bindtap="onCopyOpenid">📋</view>
       </view>
     </view>
   </view>
