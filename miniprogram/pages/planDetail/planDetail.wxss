@@ -1,0 +1,110 @@
+/* 计划模板详情页 */
+.pd-header {
+  background: linear-gradient(135deg, #2e6be6, #5c8af5);
+  color: #fff;
+}
+.pd-header .muted {
+  color: rgba(255, 255, 255, 0.75);
+}
+.pd-title {
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #fff;
+  margin-bottom: 8rpx;
+}
+.pd-title-input {
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 8rpx;
+  padding: 8rpx 16rpx;
+  margin-bottom: 8rpx;
+}
+.pd-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  margin-bottom: 24rpx;
+}
+.pd-action {
+  padding: 20rpx 24rpx;
+}
+.pd-action-title {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+.pd-action-idx {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  background: #eef3ff;
+  color: #2e6be6;
+  font-size: 22rpx;
+  font-weight: 600;
+  text-align: center;
+  line-height: 40rpx;
+}
+.pd-action-name {
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.pd-sets {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+.pd-set {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  font-size: 26rpx;
+}
+.pd-set-no {
+  color: #8a9099;
+  min-width: 100rpx;
+}
+.pd-set-val {
+  flex: 1;
+  font-weight: 500;
+}
+.pd-set-edit {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.pd-set-input {
+  width: 100rpx;
+  height: 56rpx;
+  background: #f5f6fa;
+  border-radius: 8rpx;
+  padding: 0 12rpx;
+  font-size: 26rpx;
+  text-align: center;
+}
+.pd-set-del {
+  color: #e5484d;
+  font-size: 32rpx;
+  padding: 0 12rpx;
+}
+.pd-set-add {
+  color: #2e6be6;
+  font-size: 26rpx;
+  padding: 12rpx 0;
+}
+.pd-footer {
+  margin-top: 16rpx;
+}
+.pd-footer-row {
+  display: flex;
+  gap: 16rpx;
+}
+.pd-delete {
+  text-align: center;
+  color: #e5484d;
+  font-size: 26rpx;
+  padding: 24rpx 0;
+}

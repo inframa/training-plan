@@ -1,0 +1,97 @@
+/* 新建/编辑模板页 */
+.pe-header {
+  padding: 24rpx;
+}
+.pe-label {
+  font-size: 26rpx;
+  color: #8a9099;
+  margin-bottom: 12rpx;
+}
+.pe-name-input {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #1f2329;
+  padding: 8rpx 0;
+  border-bottom: 2rpx solid #eef0f4;
+}
+.pe-actions {
+  padding: 24rpx;
+}
+.pe-actions-header {
+  margin-bottom: 20rpx;
+}
+.pe-add-action {
+  color: #2e6be6;
+  font-size: 26rpx;
+  font-weight: 500;
+}
+.pe-action {
+  padding: 20rpx 0;
+  border-top: 1rpx solid #f0f1f5;
+}
+.pe-action:first-of-type {
+  border-top: none;
+}
+.pe-action-title {
+  margin-bottom: 12rpx;
+}
+.pe-action-name {
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.pe-action-del {
+  color: #e5484d;
+  font-size: 24rpx;
+}
+.pe-sets {
+  padding-left: 8rpx;
+}
+.pe-set {
+  gap: 12rpx;
+  padding: 8rpx 0;
+}
+.pe-set-no {
+  color: #8a9099;
+  min-width: 100rpx;
+  font-size: 26rpx;
+}
+.pe-set-input {
+  width: 100rpx;
+  height: 56rpx;
+  background: #f5f6fa;
+  border-radius: 8rpx;
+  padding: 0 12rpx;
+  font-size: 26rpx;
+  text-align: center;
+}
+.pe-set-del {
+  color: #e5484d;
+  font-size: 32rpx;
+  padding: 0 12rpx;
+}
+.pe-set-add {
+  color: #2e6be6;
+  font-size: 26rpx;
+  padding: 12rpx 0;
+}
+
+/* 动作选择弹层 */
+.pe-picker-kw {
+  background: #f5f6fa;
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+  font-size: 28rpx;
+  margin-bottom: 16rpx;
+}
+.pe-picker-list {
+  max-height: 50vh;
+}
+.pe-picker-item {
+  padding: 20rpx 16rpx;
+  border-bottom: 1rpx solid #f0f1f5;
+  font-size: 28rpx;
+}
+.pe-picker-item.on {
+  color: #2e6be6;
+  font-weight: 500;
+}

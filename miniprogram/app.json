@@ -3,6 +3,8 @@
     "pages/calendar/calendar",
     "pages/actionLibrary/actionLibrary",
     "pages/planTemplate/planTemplate",
+    "pages/planDetail/planDetail",
+    "pages/planEditor/planEditor",
     "pages/mine/mine",
     "pages/trainRecord/trainRecord",
     "pages/actionEdit/actionEdit",

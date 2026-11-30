@@ -1,33 +1,34 @@
 <view class="page pt">
-  <view class="pt-section-title">
-    <view class="h2">预设模板</view>
-    <view class="muted">选择一个开始你的训练循环</view>
-  </view>
-  <view class="pt-grid">
-    <view
-      class="pt-card"
-      wx:for="{{presetList}}"
-      wx:key="id"
-      data-id="{{item.id}}"
-      data-name="{{item.name}}"
-      bindtap="onPresetTap"
-    >
-      <view class="pt-color" style="background: {{item.color}}"></view>
-      <view class="pt-card-name">{{item.name}}</view>
-      <view class="muted pt-card-desc">{{item.desc}}</view>
-    </view>
-  </view>
-
-  <view class="pt-section-title row between" style="margin-top: 48rpx">
+  <!-- 标题栏 -->
+  <view class="pt-header row between">
     <view class="h2">我的模板</view>
-    <text class="link" bindtap="onCreateTemplate">＋ 新建</text>
+    <view class="pt-create" bindtap="onCreateTemplate">＋ 新建</view>
   </view>
-  <view class="card" wx:if="{{myTemplates.length === 0}}">
-    <view class="empty" style="padding: 60rpx 0">
-      <view class="empty-title">还没有自定义模板</view>
-      <view class="muted">预设模板也可以直接使用</view>
+
+  <!-- 空状态 -->
+  <view wx:if="{{myTemplates.length === 0}}" class="card pt-empty">
+    <view class="empty" style="padding: 80rpx 40rpx">
+      <view class="empty-title">还没有训练计划模板</view>
+      <view class="muted" style="margin-top: 12rpx">{{emptyHint}}</view>
+      <view class="btn plain" style="margin-top: 32rpx" bindtap="onCreateTemplate">新建模板</view>
     </view>
   </view>
 
-  <view class="muted pt-tip">训练计划模板功能持续开发中，敬请期待…</view>
+  <!-- 模板卡片列表 -->
+  <view wx:else class="pt-list">
+    <view
+      class="pt-tpl-card"
+      wx:for="{{myTemplates}}"
+      wx:key="id"
+    >
+      <view class="pt-tpl-main" data-id="{{item.id}}" bindtap="onDetail">
+        <view class="pt-tpl-name">{{item.name}}</view>
+        <view class="muted pt-tpl-preview">{{item.preview}}</view>
+        <view class="pt-tpl-meta row between">
+          <text class="muted">{{item.actionCount}} 个动作 · {{item.setCount}} 组</text>
+        </view>
+      </view>
+      <view class="pt-tpl-start" data-id="{{item.id}}" catchtap="onStart">开始训练</view>
+    </view>
+  </view>
 </view>

@@ -1,0 +1,64 @@
+<view class="page pd">
+  <!-- 模板名称 -->
+  <view class="card pd-header">
+    <view wx:if="{{!editing}}" class="pd-title">{{name}}</view>
+    <input wx:else class="pd-title-input" value="{{name}}" bindinput="onNameInput" placeholder="模板名称" maxlength="30"/>
+    <view class="muted">共 {{actionCount}} 个动作 · {{setCount}} 组</view>
+  </view>
+
+  <!-- 动作列表 -->
+  <view class="pd-actions">
+    <view
+      class="pd-action card"
+      wx:for="{{dayActions}}"
+      wx:key="_ai"
+      wx:for-item="a"
+      wx:for-index="ai"
+    >
+      <view class="pd-action-title">
+        <text class="pd-action-idx">{{ai + 1}}</text>
+        <text class="pd-action-name">{{a.snapshot.name}}</text>
+      </view>
+      <view class="pd-sets">
+        <view
+          class="pd-set"
+          wx:for="{{a.sets}}"
+          wx:for-item="s"
+          wx:for-index="si"
+          wx:key="_si"
+        >
+          <text class="pd-set-no">第 {{si + 1}} 组</text>
+          <view wx:if="{{!editing}}" class="pd-set-val">
+            <text wx:if="{{s.weight}}">{{s.weight}} kg</text>
+            <text wx:if="{{s.weight && s.reps}}"> × </text>
+            <text wx:if="{{s.reps}}">{{s.reps}} 次</text>
+            <text wx:if="{{!s.weight && !s.reps}}" class="muted">未设置</text>
+          </view>
+          <view wx:else class="pd-set-edit">
+            <input class="pd-set-input" value="{{s.weight}}" placeholder="重量"
+                   data-ai="{{ai}}" data-si="{{si}}" bindinput="onSetWeight"/>
+            <text class="muted">kg ×</text>
+            <input class="pd-set-input" value="{{s.reps}}" placeholder="次数"
+                   data-ai="{{ai}}" data-si="{{si}}" bindinput="onSetReps"/>
+            <text class="muted">次</text>
+            <text class="pd-set-del" data-ai="{{ai}}" data-si="{{si}}" catchtap="onRemoveSet">×</text>
+          </view>
+        </view>
+        <view wx:if="{{editing}}" class="pd-set-add" data-ai="{{ai}}" bindtap="onAddSet">＋ 添加一组</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 底部操作 -->
+  <view class="pd-footer">
+    <view wx:if="{{!editing}}" class="pd-footer-row">
+      <view class="btn plain" bindtap="toggleEdit" style="flex:1;margin-right:16rpx">编辑模板</view>
+      <view class="btn" bindtap="onStart" style="flex:2">开始训练</view>
+    </view>
+    <view wx:else class="pd-footer-row">
+      <view class="btn plain" bindtap="toggleEdit" style="flex:1;margin-right:16rpx">取消</view>
+      <view class="btn" bindtap="onSave" style="flex:2">保存</view>
+    </view>
+    <view class="pd-delete" bindtap="onDelete">删除此模板</view>
+  </view>
+</view>

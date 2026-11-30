@@ -1,0 +1,75 @@
+<view class="page pe">
+  <!-- 模板名称 -->
+  <view class="card pe-header">
+    <view class="pe-label">模板名称</view>
+    <input class="pe-name-input" value="{{name}}" bindinput="onNameInput"
+           placeholder="如：胸部 A、推拉腿 三分法" maxlength="30"/>
+  </view>
+
+  <!-- 动作列表 -->
+  <view class="card pe-actions">
+    <view class="pe-actions-header row between">
+      <view class="h2">动作与组</view>
+      <view class="pe-add-action" bindtap="openPicker">＋ 添加动作</view>
+    </view>
+
+    <block wx:if="{{dayActions.length === 0}}">
+      <view class="empty" style="padding: 40rpx 0">
+        <view class="muted">还没有动作，点上方「＋ 添加动作」开始</view>
+      </view>
+    </block>
+
+    <block wx:for="{{dayActions}}" wx:key="actionId" wx:for-item="a" wx:for-index="ai">
+      <view class="pe-action">
+        <view class="pe-action-title row between">
+          <view class="pe-action-name">{{ai + 1}}. {{a.snapshot.name}}</view>
+          <text class="pe-action-del" data-ai="{{ai}}" bindtap="onRemoveAction">删除</text>
+        </view>
+        <view class="pe-sets">
+          <view
+            class="pe-set row"
+            wx:for="{{a.sets}}"
+            wx:for-item="s"
+            wx:for-index="si"
+            wx:key="si"
+          >
+            <text class="pe-set-no">第{{si + 1}}组</text>
+            <input class="pe-set-input" value="{{s.weight}}" placeholder="重量"
+                   data-ai="{{ai}}" data-si="{{si}}" bindinput="onSetWeight"/>
+            <text class="muted">kg ×</text>
+            <input class="pe-set-input" value="{{s.reps}}" placeholder="次数"
+                   data-ai="{{ai}}" data-si="{{si}}" bindinput="onSetReps"/>
+            <text class="muted">次</text>
+            <text class="pe-set-del" data-ai="{{ai}}" data-si="{{si}}" catchtap="onRemoveSet">×</text>
+          </view>
+          <view class="pe-set-add" data-ai="{{ai}}" bindtap="onAddSet">＋ 添加一组</view>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <view class="btn primary" bindtap="onSave">保存模板</view>
+
+  <!-- 动作选择弹层 -->
+  <view wx:if="{{showPicker}}" class="mask" bindtap="closePicker"></view>
+  <view wx:if="{{showPicker}}" class="popup">
+    <view class="popup-title">选择动作</view>
+    <input class="pe-picker-kw" value="{{pickerKeyword}}" bindinput="onPickerKeyword" placeholder="搜索动作名称"/>
+    <scroll-view class="pe-picker-list" scroll-y>
+      <view
+        wx:for="{{pickerList}}"
+        wx:key="id"
+        class="pe-picker-item row between {{pickerSelected[item.id] ? 'on' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="onPickerTap"
+      >
+        <text>{{item.name}}</text>
+        <text wx:if="{{pickerSelected[item.id]}}">✓</text>
+      </view>
+    </scroll-view>
+    <view class="popup-actions row between">
+      <view class="btn plain" bindtap="closePicker" style="flex:1;margin-right:16rpx">取消</view>
+      <view class="btn" bindtap="confirmPicker" style="flex:1">添加选中</view>
+    </view>
+  </view>
+</view>

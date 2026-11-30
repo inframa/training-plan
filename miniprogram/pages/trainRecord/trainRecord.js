@@ -57,6 +57,7 @@ Page({
       if (date) wx.showToast({ title: '不能选择未来日期', icon: 'none' });
       date = dateUtil.todayStr();
     }
+    this.fromTemplateId = options.fromTemplate || '';
     this.setData({
       date,
       today: dateUtil.todayStr(),
@@ -95,8 +96,18 @@ Page({
   async load() {
     const date = this.data.date;
     let record = store.getLocalRecord(date);
+    // 从模板初始化：如果是模板入口且当日没有记录
+    if (this.fromTemplateId && (!record || !record.dayActions.length)) {
+      const tpl = store.getTemplate(this.fromTemplateId);
+      if (tpl) {
+        record = store.recordFromTemplate(tpl, date);
+        store.saveLocalRecord(record);
+        wx.showToast({ title: '已载入「' + tpl.name + '」', icon: 'none' });
+      }
+      this.fromTemplateId = '';
+    }
     const pending = store.isPending(date);
-    if (!pending) {
+    if (!pending && !record) {
       try {
         const cloud = await api.record.get(date);
         if (cloud && cloud.exists) {
@@ -633,6 +644,61 @@ Page({
     } catch (err) {
       wx.showToast({ title: '同步失败', icon: 'none' });
     }
+  },
+
+  // ---------- 保存为模板 ----------
+  onSaveAsTemplate() {
+    if (!this.record || !this.record.dayActions.length) {
+      wx.showToast({ title: '还没有动作，无法保存', icon: 'none' });
+      return;
+    }
+    // 检查是否有已完成的组
+    const hasDone = this.record.dayActions.some((a) => (a.sets || []).some((s) => s.done));
+    if (!hasDone) {
+      wx.showModal({
+        title: '还没有已完成的组',
+        content: '模板需要基于已完成的组生成。\n· 可先完成部分组再保存\n· 或直接去「训练计划」新建空白模板',
+        confirmText: '去新建模板',
+        cancelText: '知道了',
+        success: (res) => {
+          if (res.confirm) {
+            wx.navigateTo({ url: '/pages/planEditor/planEditor' });
+          }
+        }
+      });
+      return;
+    }
+    // 弹出输入模板名称
+    wx.showModal({
+      title: '保存为模板',
+      content: '请输入模板名称',
+      editable: true,
+      placeholderText: '如：胸部 A',
+      success: (res) => {
+        if (res.cancel) return;
+        const name = (res.content || '').trim();
+        if (!name) {
+          wx.showToast({ title: '请输入名称', icon: 'none' });
+          return;
+        }
+        // 同名检查
+        if (store.getTemplates().some((t) => t.name === name)) {
+          wx.showModal({
+            title: '名称已存在',
+            content: '已有同名模板「' + name + '」，请修改名称。',
+            showCancel: false
+          });
+          return;
+        }
+        const tpl = store.templateFromRecord(this.record, name);
+        if (!tpl) {
+          wx.showToast({ title: '还没有可保存的训练组', icon: 'none' });
+          return;
+        }
+        store.saveTemplate(tpl);
+        wx.showToast({ title: '已保存为模板', icon: 'success' });
+      }
+    });
   },
 
   // ---------- 删除整日 ----------

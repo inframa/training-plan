@@ -13,6 +13,7 @@ const state = {
   today: '',
   library: [],        // 动作库缓存
   monthMarks: {},     // { '2026-10': { '2026-10-15': {title, volume, status} } }
+  templates: [],      // 训练计划模板 [{ id, name, createdAt, lastUsedAt, dayActions }]
   pendingDates: [],   // 待同步的记录日期
   pendingDeletes: [], // 待同步的整日删除 { dailyRecordId, date }
   pendingActions: [], // 待同步的动作操作 { type, id, action? }
@@ -46,6 +47,7 @@ function setPrefix(openid) {
     library: 'u_' + openid + '_library',
     monthMarks: 'u_' + openid + '_month_marks',
     record: 'u_' + openid + '_record_',
+    templates: 'u_' + openid + '_templates',
     pendingDates: 'u_' + openid + '_pending_dates',
     pendingDeletes: 'u_' + openid + '_pending_deletes',
     pendingActions: 'u_' + openid + '_pending_actions'
@@ -145,6 +147,7 @@ async function init() {
     setPrefix(state.openid);
     state.library = storage.get(K.library, []);
     state.monthMarks = storage.get(K.monthMarks, {});
+    state.templates = storage.get(K.templates, []);
     state.pendingDates = storage.get(K.pendingDates, []);
     state.pendingDeletes = storage.get(K.pendingDeletes, []);
     state.pendingActions = storage.get(K.pendingActions, []);
@@ -444,6 +447,107 @@ function blankRecord(date) {
   };
 }
 
+// ---------- 训练计划模板 ----------
+// 模板结构：{ id, name, createdAt, lastUsedAt, dayActions: [{ actionId, snapshot, seat, handleType, sets: [{ weight, reps }] }] }
+
+function getTemplates() {
+  return state.templates.slice().sort((a, b) => {
+    // 最近使用优先，未使用的按创建时间倒序
+    const aUsed = a.lastUsedAt || 0;
+    const bUsed = b.lastUsedAt || 0;
+    if (aUsed && bUsed) return bUsed - aUsed;
+    if (aUsed) return -1;
+    if (bUsed) return 1;
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
+}
+
+function getTemplate(id) {
+  return state.templates.find((t) => t.id === id) || null;
+}
+
+function saveTemplate(tpl) {
+  if (!K) return tpl;
+  if (!tpl.id) tpl.id = uuid();
+  const now = Date.now();
+  if (!tpl.createdAt) tpl.createdAt = now;
+  const idx = state.templates.findIndex((t) => t.id === tpl.id);
+  if (idx >= 0) state.templates[idx] = tpl;
+  else state.templates.push(tpl);
+  storage.set(K.templates, state.templates);
+  notify();
+  return tpl;
+}
+
+function deleteTemplate(id) {
+  if (!K) return;
+  state.templates = state.templates.filter((t) => t.id !== id);
+  storage.set(K.templates, state.templates);
+  notify();
+}
+
+function useTemplate(id) {
+  const t = getTemplate(id);
+  if (!t) return null;
+  t.lastUsedAt = Date.now();
+  saveTemplate(t);
+  return t;
+}
+
+// 从训练记录生成模板：跳过未完成组，某动作所有组未完成则跳过整个动作
+function templateFromRecord(record, name) {
+  const dayActions = [];
+  (record.dayActions || []).forEach((a) => {
+    const doneSets = (a.sets || []).filter((s) => s.done);
+    if (!doneSets.length) return; // 跳过所有组都未完成的动作
+    dayActions.push({
+      actionId: a.actionId || '',
+      snapshot: a.snapshot || { name: '未知动作', recordType: 'weight_reps' },
+      seat: a.seat || '',
+      handleType: a.handleType || '',
+      sets: doneSets.map((s) => ({
+        weight: s.weight || '',
+        reps: s.reps || ''
+      }))
+    });
+  });
+  if (!dayActions.length) return null;
+  return {
+    id: uuid(),
+    name: name || '',
+    createdAt: Date.now(),
+    lastUsedAt: 0,
+    dayActions
+  };
+}
+
+// 从模板生成训练记录（所有组重置为未完成）
+function recordFromTemplate(tpl, date) {
+  const now = Date.now();
+  return {
+    id: uuid(),
+    date: date || todayStr(),
+    title: tpl.name || '',
+    remark: '',
+    updatedAt: now,
+    dayActions: (tpl.dayActions || []).map((a) => ({
+      id: uuid(),
+      actionId: a.actionId || '',
+      snapshot: a.snapshot || { name: '未知动作', recordType: 'weight_reps' },
+      seat: a.seat || '',
+      handleType: a.handleType || '',
+      sets: (a.sets || []).map((s) => ({
+        id: uuid(),
+        setIndex: 0,
+        weight: s.weight || '',
+        reps: s.reps || '',
+        done: false,
+        remark: ''
+      }))
+    }))
+  };
+}
+
 // ---------- 自定义分类树（设备级偏好，本地存储） ----------
 const PART_TREE_KEY = 'part_tree_v1';
 
@@ -490,6 +594,14 @@ module.exports = {
   pushRecord,
   pushDeleteDay,
   isPending,
+  // 模板
+  getTemplates,
+  getTemplate,
+  saveTemplate,
+  deleteTemplate,
+  useTemplate,
+  templateFromRecord,
+  recordFromTemplate,
   // 月历
   getMonthMarks,
   mergeCloudMonth,

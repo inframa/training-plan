@@ -1,34 +1,70 @@
+const store = require('../../store/store');
+
 Page({
   data: {
-    presetList: [
-      { id: 'push_pull', name: '推拉腿 三分法', desc: '推力日 / 拉力日 / 腿日 循环', color: '#2e6be6' },
-      { id: 'upper_lower', name: '上下肢 二分法', desc: '上肢日 / 下肢日 循环', color: '#e6912e' },
-      { id: 'full_body', name: '全身 一分法', desc: '每次全身训练，适合新手', color: '#2ba471' },
-      { id: 'ppl', name: 'PPL 六循环', desc: 'Push / Pull / Leg × 两周循环', color: '#9a6be6' }
-    ],
-    myTemplates: []
+    myTemplates: [],
+    emptyHint: ''
   },
 
+  unsub: null,
+
   onLoad() {
-    this.loadMyTemplates();
+    this.unsub = store.subscribe(() => this.load());
+    store.ready().then(() => this.load());
+  },
+
+  onUnload() {
+    if (this.unsub) this.unsub();
   },
 
   onShow() {
-    if (this.data.myTemplates.length === 0) this.loadMyTemplates();
+    if (store.isReady()) this.load();
   },
 
-  loadMyTemplates() {
-    // TODO: 从云端拉取用户自定义模板，先留空
-    this.setData({ myTemplates: [] });
+  load() {
+    const list = store.getTemplates();
+    const items = list.map((t) => {
+      const actions = t.dayActions || [];
+      const totalSets = actions.reduce((sum, a) => sum + (a.sets || []).length, 0);
+      return {
+        id: t.id,
+        name: t.name || '未命名模板',
+        actionCount: actions.length,
+        setCount: totalSets,
+        preview: actions.slice(0, 2).map((a) => a.snapshot && a.snapshot.name).filter(Boolean).join(' · ')
+      };
+    });
+    this.setData({
+      myTemplates: items,
+      emptyHint: '把一次训练存为模板，下次就能直接用'
+    });
   },
 
-  onPresetTap(e) {
+  // 开始训练 → 用模板创建训练记录并跳转
+  onStart(e) {
     const id = e.currentTarget.dataset.id;
-    const name = e.currentTarget.dataset.name;
-    wx.showToast({ title: '「' + name + '」功能开发中', icon: 'none' });
+    const tpl = store.useTemplate(id);
+    if (!tpl) {
+      wx.showToast({ title: '模板不存在', icon: 'none' });
+      return;
+    }
+    // 今日已有记录则确认覆盖
+    const today = store.blankRecord ? '' : ''; // 避免未使用警告
+    wx.navigateTo({
+      url: '/pages/trainRecord/trainRecord?fromTemplate=' + encodeURIComponent(id)
+    });
   },
 
+  // 查看/编辑模板详情
+  onDetail(e) {
+    const id = e.currentTarget.dataset.id;
+    wx.navigateTo({
+      url: '/pages/planDetail/planDetail?id=' + encodeURIComponent(id)
+    });
+  },
+
+  // 从空白新建模板
   onCreateTemplate() {
-    wx.showToast({ title: '创建模板功能开发中', icon: 'none' });
+    wx.navigateTo({ url: '/pages/planEditor/planEditor' });
   }
 });

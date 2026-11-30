@@ -5,7 +5,10 @@
   <view class="card">
     <view class="row between">
       <view class="h1">{{dateTitle}}{{date === today ? ' · 今天' : ''}}</view>
-      <text class="link danger" bindtap="onDeleteDay">删除整日</text>
+      <view class="row" style="gap: 24rpx">
+        <text class="link" bindtap="onSaveAsTemplate">存为模板</text>
+        <text class="link danger" bindtap="onDeleteDay">删除整日</text>
+      </view>
     </view>
     <view class="tr-stats">
       <view class="stat">
