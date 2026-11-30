@@ -536,9 +536,9 @@ function recordFromTemplate(tpl, date) {
       snapshot: a.snapshot || { name: '未知动作', recordType: 'weight_reps' },
       seat: a.seat || '',
       handleType: a.handleType || '',
-      sets: (a.sets || []).map((s) => ({
+      sets: (a.sets || []).map((s, j) => ({
         id: uuid(),
-        setIndex: 0,
+        setIndex: j + 1,
         weight: s.weight || '',
         reps: s.reps || '',
         done: false,
