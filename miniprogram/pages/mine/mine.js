@@ -7,12 +7,12 @@ Page({
   data: {
     openid: '',
     avatarUrl: '',
-    nickname: '',        // 微信昵称（input type=nickname 自动填充）
+    nickname: '',
     trainingDays: 0,
     totalVolume: '0',
     syncStatus: '',
     lastLogin: '',
-    consentAgreed: false  // 协议同意状态
+    consentAgreed: false
   },
   unsub: null,
 
@@ -68,56 +68,6 @@ Page({
       if (local) patch.nickname = local;
     }
     this.setData(patch);
-  },
-
-  // 昵称输入：临时用户存本地，已登录用户存云端
-  onNicknameInput(e) {
-    const val = (e.detail.value || '').trim();
-    if (!val) return;
-    this.setData({ nickname: val });
-    if (this.data.isLocalUser || store.isTempUser()) {
-      // 临时用户 → 仅本地保存
-      wx.setStorageSync('local_nickname', val);
-    } else {
-      // 已登录 → 云端保存
-      wx.cloud.callFunction({
-        name: 'login',
-        data: { action: 'updateProfile', payload: { nickname: val } }
-      }).catch(() => {}); // 静默失败，下次重试
-    }
-  },
-
-  async onChooseAvatar(e) {
-    const tempPath = e.detail.avatarUrl;
-    if (!tempPath) return;
-    const openid = this.data.openid;
-    if (!openid || this.data.isLocalUser) {
-      wx.showToast({ title: '请先登录', icon: 'none' });
-      return;
-    }
-    wx.showLoading({ title: '上传中…' });
-    try {
-      // 1) 上传到云存储（头像按 openid 覆盖，固定路径）
-      const cloudPath = 'user-avatars/' + openid + '.jpg';
-      const upRes = await wx.cloud.uploadFile({ cloudPath, filePath: tempPath });
-      const fileID = upRes.fileID;
-      // 2) 通过 login 云函数更新 user 集合（走云函数绕过安全规则）
-      const callRes = await wx.cloud.callFunction({
-        name: 'login',
-        data: { action: 'updateProfile', payload: { avatar: fileID } }
-      });
-      if (!callRes.result || callRes.result.code !== 0) {
-        throw new Error(callRes.result && callRes.result.message || '更新失败');
-      }
-      // 3) 本地刷新
-      this.setData({ avatarUrl: fileID });
-      wx.hideLoading();
-      wx.showToast({ title: '头像已更新', icon: 'success' });
-    } catch (e) {
-      wx.hideLoading();
-      console.error('头像上传失败:', e);
-      wx.showToast({ title: '上传失败: ' + (e.errMsg || e.message || ''), icon: 'none' });
-    }
   },
 
   onCopyOpenid() {
