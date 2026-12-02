@@ -173,13 +173,16 @@ Page({
     };
 
     this.setData({ saving: true });
-    // 本地立即保存（离线可用），失败进待同步队列
+    // 本地立即保存（离线可用）；云端成功则不落待同步队列，失败才入队等下次重试
+    // 注意：只有写入云端成功后，清缓存才不会丢；失败仅存在本地，清缓存会丢失
     store.upsertAction(action);
-    store.queueActionOp(this.data.isEdit ? 'update' : 'create', id, action);
+    store.dequeueActionOp(id);
     try {
       if (this.data.isEdit) await api.action.update(id, action);
       else await api.action.create(action);
+      store.dequeueActionOp(id);
     } catch (err) {
+      store.queueActionOp(this.data.isEdit ? 'update' : 'create', id, action);
       if (err.code === 4001) wx.showToast({ title: '已保存到本地，稍后自动同步', icon: 'none' });
       else wx.showToast({ title: err.message || '保存失败', icon: 'none' });
     }

@@ -10,6 +10,10 @@ const { DEFAULT_PART_TREE } = require('../utils/constants');
 const state = {
   openid: '',
   ready: false,
+  loggedIn: false,     // 是否已完成登录，未登录不允许使用小程序
+  needConsent: false,  // 是否还在等待用户同意协议
+  loginFailed: false,  // 协议已同意但登录失败，等待重试
+  user: null,          // 云端用户资料 { nickname, avatar, ... }
   today: '',
   library: [],        // 动作库缓存
   monthMarks: {},     // { '2026-10': { '2026-10-15': {title, volume, status} } }
@@ -54,73 +58,86 @@ function setPrefix(openid) {
   };
 }
 
-// 首次离线使用临时 ID，登录成功后迁移本地数据
-function migrateIfNeeded(newOpenid) {
-  const last = wx.getStorageSync('last_openid');
-  const isOldTemp = last && (last.indexOf('local-') === 0 || last === TEMP_OPENID);
-  if (isOldTemp && last !== newOpenid) {
-    const oldPrefix = 'u_' + last + '_';
-    const newPrefix = 'u_' + newOpenid + '_';
-    storage.allKeys().forEach((key) => {
-      if (key.indexOf(oldPrefix) === 0) {
-        const val = wx.getStorageSync(key);
-        wx.setStorageSync(newPrefix + key.slice(oldPrefix.length), val);
-        wx.removeStorageSync(key);
-      }
-    });
+function keyExists(key) {
+  return storage.allKeys().indexOf(key) >= 0;
+}
+
+// 把 fromPrefix 桶搬到 toPrefix 桶：目标已存在的 key 不覆盖
+function moveBucket(fromPrefix, toPrefix) {
+  let moved = 0;
+  storage.allKeys().forEach((key) => {
+    if (key.indexOf(fromPrefix) !== 0) return;
+    const target = toPrefix + key.slice(fromPrefix.length);
+    if (!keyExists(target)) {
+      wx.setStorageSync(target, wx.getStorageSync(key));
+      moved++;
+    }
+    wx.removeStorageSync(key);
+  });
+  return moved;
+}
+
+// 登录成功后一次性回收历史版本遗留的本地数据（local- 离线身份、已废弃的访客账户）
+function migrateLegacyData(openid) {
+  const newPrefix = 'u_' + openid + '_';
+  let moved = 0;
+  const last = wx.getStorageSync('last_openid') || '';
+  if (last.indexOf('local-') === 0 && last !== openid) {
+    moved += moveBucket('u_' + last + '_', newPrefix);
   }
-  wx.setStorageSync('last_openid', newOpenid);
+  if (!wx.getStorageSync('legacy_guest_migrated')) {
+    moved += moveBucket('u_' + LEGACY_GUEST_OPENID + '_', newPrefix);
+    wx.setStorageSync('legacy_guest_migrated', 1);
+  }
+  wx.setStorageSync('last_openid', openid);
+  if (moved) console.log('[migrate] 已迁移历史本地数据', moved, '项 →', openid);
 }
 
 // ---------- 协议同意门（consent gate）----------
 const CONSENT_KEY = 'consent_agreed';
 const CONSENT_VERSION = 1;
-const TEMP_OPENID = 'TMP_TEMP_ACCOUNT'; // 固定临时账户 ID
+const LEGACY_GUEST_OPENID = 'TMP_TEMP_ACCOUNT'; // 已废弃的访客账户，仅用于回收历史数据
 
 function hasAgreedConsent() {
   const v = wx.getStorageSync(CONSENT_KEY);
-  return v && v.version === CONSENT_VERSION;
+  return !!(v && v.version === CONSENT_VERSION);
 }
 
 function markAgreedConsent() {
   wx.setStorageSync(CONSENT_KEY, { version: CONSENT_VERSION, at: Date.now() });
 }
 
-// 是否为临时账户（未同意协议，云端读写全部跳过）
-function isTempUser() {
-  return state.openid === TEMP_OPENID;
+// 切换到某个身份：切换存储前缀 + 加载该身份下的本地缓存
+function enterUser(openid) {
+  state.openid = openid;
+  setPrefix(openid);
+  state.library = storage.get(K.library, []);
+  state.monthMarks = storage.get(K.monthMarks, {});
+  state.templates = storage.get(K.templates, []);
+  state.pendingDates = storage.get(K.pendingDates, []);
+  state.pendingDeletes = storage.get(K.pendingDeletes, []);
+  state.pendingActions = storage.get(K.pendingActions, []);
 }
 
-// 用户点"同意"后，跳过 init 缓存，立即换取正式 openid 并迁移本地数据
-async function loginAfterConsent() {
+// 云登录：成功后切换身份、加载本地缓存并触发同步
+async function login() {
   try {
     const res = await api.login();
-    const newOpenid = res.openid;
-    const oldOpenid = state.openid;
-    if (oldOpenid !== newOpenid) {
-      // 迁移本地数据前缀
-      const oldPrefix = 'u_' + oldOpenid + '_';
-      const newPrefix = 'u_' + newOpenid + '_';
-      storage.allKeys().forEach((key) => {
-        if (key.indexOf(oldPrefix) === 0) {
-          const val = wx.getStorageSync(key);
-          wx.setStorageSync(newPrefix + key.slice(oldPrefix.length), val);
-          wx.removeStorageSync(key);
-        }
-      });
-      migrateIfNeeded(newOpenid);
-    }
-    state.openid = newOpenid;
-    setPrefix(newOpenid);
-    wx.setStorageSync('last_openid', newOpenid);
-    // 刷新动作库 + 触发同步
-    await refreshLibrary();
-    retryAll('loginAfterConsent');
+    state.user = res.user || null;
+    migrateLegacyData(res.openid);
+    enterUser(res.openid);
+    state.loggedIn = true;
+    state.loginFailed = false;
+    state.needConsent = false;
+    state.ready = true;
+    api.setCloudEnabled(true);
     notify();
+    refreshLibrary();
+    retryAll('login');
     return true;
   } catch (e) {
-    console.error('loginAfterConsent 失败:', e);
-    return false;
+    api.setCloudEnabled(false);
+    throw e;
   }
 }
 
@@ -129,35 +146,25 @@ async function init() {
   if (state.readyPromise) return state.readyPromise;
   state.today = todayStr();
   state.readyPromise = (async () => {
-    if (!hasAgreedConsent()) {
-      // 未同意协议 → 固定临时账户，不调用云函数，不采集任何身份信息
-      state.openid = TEMP_OPENID;
-    } else {
-      // 已同意 → 尝试云登录获取正式 openid；失败则降级为临时账户（保留同意标记）
-      try {
-        const res = await api.login();
-        state.openid = res.openid;
-        migrateIfNeeded(res.openid);
-      } catch (e) {
-        console.warn('云登录失败，降级为临时账户:', e);
-        state.openid = TEMP_OPENID;
-        wx.showToast({ title: '网络异常，暂以访客模式使用', icon: 'none', duration: 2500 });
-      }
+    state.needConsent = !hasAgreedConsent();
+    if (state.needConsent) {
+      // 未同意协议 → 不调用云函数、不采集身份信息，由登录页拦截
+      api.setCloudEnabled(false);
+      state.loggedIn = false;
+      state.ready = true;
+      notify();
+      return;
     }
-    setPrefix(state.openid);
-    state.library = storage.get(K.library, []);
-    state.monthMarks = storage.get(K.monthMarks, {});
-    state.templates = storage.get(K.templates, []);
-    state.pendingDates = storage.get(K.pendingDates, []);
-    state.pendingDeletes = storage.get(K.pendingDeletes, []);
-    state.pendingActions = storage.get(K.pendingActions, []);
-    state.ready = true;
+    // 已同意协议 → 必须登录成功才可使用
+    try {
+      await login();
+    } catch (e) {
+      console.warn('[init] 云登录失败:', e);
+      state.loggedIn = false;
+      state.loginFailed = true;
+      state.ready = true;
+    }
     notify();
-    // 临时账户不做云端操作
-    if (!isTempUser()) {
-      refreshLibrary();
-      retryAll('launch');
-    }
   })();
   return state.readyPromise;
 }
@@ -169,6 +176,49 @@ function ready() {
 // 用户同意协议后调用：清除 init 缓存，让下次 ready() 重新走完整云登录流程
 function resetForConsent() {
   state.readyPromise = null;
+}
+
+// 登录失败 / 网络恢复时重试登录
+async function relogin() {
+  if (!hasAgreedConsent()) return false;
+  try {
+    await login();
+    return true;
+  } catch (e) {
+    state.loggedIn = false;
+    state.loginFailed = true;
+    notify();
+    return false;
+  }
+}
+
+// 更新用户资料（头像 / 昵称 / 跳过标记），云函数端做内容安全审核后写入，并同步本地缓存
+async function updateProfile(patch) {
+  const user = await api.updateProfile(patch);
+  state.user = user || { ...(state.user || {}), ...patch };
+  notify();
+  return state.user;
+}
+
+// 退出登录：撤回协议同意并清除登录态，调用方负责跳回登录页
+function logout() {
+  wx.removeStorageSync(CONSENT_KEY);
+  state.readyPromise = null;
+  state.ready = false;
+  state.loggedIn = false;
+  state.loginFailed = false;
+  state.needConsent = true;
+  state.openid = '';
+  state.user = null;
+  K = null;
+  state.library = [];
+  state.monthMarks = {};
+  state.templates = [];
+  state.pendingDates = [];
+  state.pendingDeletes = [];
+  state.pendingActions = [];
+  api.setCloudEnabled(false);
+  notify();
 }
 
 // ---------- 动作库 ----------
@@ -205,16 +255,24 @@ async function refreshLibrary() {
   try {
     const res = await api.action.list({ page: 1, pageSize: 200 });
     const serverList = (res.list || []).map(normalizeAction);
+    // === DEBUG ===
+    console.log('[DEBUG refreshLibrary] 云端返回 list 条数=', serverList.length, 'total=', res.total);
+    console.log('[DEBUG refreshLibrary] state.pendingActions=', JSON.stringify(state.pendingActions));
+    // === END DEBUG ===
     // 合并本地未同步的操作，避免刷新丢失离线改动
     const map = {};
     serverList.forEach((a) => (map[a.id] = a));
     state.pendingActions.forEach((op) => {
+      // === DEBUG ===
+      console.log('[DEBUG refreshLibrary] 处理 pending op:', JSON.stringify(op).slice(0, 200));
+      // === END DEBUG ===
       if (op.type === 'delete') delete map[op.id];
       else if (op.action) map[op.id] = normalizeAction(op.action);
     });
     setLibrary(Object.values(map));
+    console.log('[DEBUG refreshLibrary] 合并后 library 条数=', state.library.length);
   } catch (e) {
-    // 离线：保留本地缓存
+    console.log('[DEBUG refreshLibrary] 异常，保留本地缓存:', e && e.code, e && e.message);
   }
 }
 
@@ -235,6 +293,15 @@ function queueActionOp(type, id, action) {
     state.pendingActions.push({ type, id, action });
   }
   if (K) storage.set(K.pendingActions, state.pendingActions);
+}
+
+// 云端同步成功后移除对应待同步条目，避免重复重试与清缓存时残留
+function dequeueActionOp(id) {
+  const before = state.pendingActions.length;
+  state.pendingActions = state.pendingActions.filter((op) => op.id !== id);
+  if (state.pendingActions.length !== before && K) {
+    storage.set(K.pendingActions, state.pendingActions);
+  }
 }
 
 // ---------- 训练记录（本地优先） ----------
@@ -341,7 +408,7 @@ function buildRecordPayload(record) {
 
 // 推送整日记录，成功返回 true，失败标记待同步
 async function pushRecord(record) {
-  if (isTempUser()) return false; // 临时账户不写云端
+  if (!state.loggedIn) return false;
   try {
     await api.record.save(buildRecordPayload(record));
     clearPendingDate(record.date);
@@ -358,7 +425,7 @@ async function pushRecord(record) {
 }
 
 async function pushDeleteDay(dailyRecordId, date) {
-  if (isTempUser()) return false; // 临时账户不写云端
+  if (!state.loggedIn) return false;
   try {
     await api.record.remove(dailyRecordId);
     return true;
@@ -373,7 +440,7 @@ async function pushDeleteDay(dailyRecordId, date) {
 // 启动/网络恢复时执行：删除队列 → 动作操作队列 → 记录推送队列
 async function retryAll() {
   if (state.syncing || !state.ready) return;
-  if (isTempUser()) return; // 临时账户不触发同步
+  if (!state.loggedIn) return;
   state.syncing = true;
   try {
     // 整日删除
@@ -576,16 +643,20 @@ module.exports = {
   // 协议同意门
   hasAgreedConsent,
   markAgreedConsent,
-  loginAfterConsent,
   resetForConsent,
-  isTempUser,
+  // 登录态
+  isLoggedIn: () => !!state.loggedIn,
+  getUser: () => state.user,
+  updateProfile,
+  relogin,
+  logout,
   // 动作库
   getLibrary,
   findAction,
-  refreshLibrary,
   upsertAction,
   removeAction,
   queueActionOp,
+  dequeueActionOp,
   // 记录
   getLocalRecord,
   saveLocalRecord,
@@ -605,8 +676,6 @@ module.exports = {
   // 月历
   getMonthMarks,
   mergeCloudMonth,
-  setMonthMark,
-  markOf,
   // 自定义分类树
   getPartTree,
   setPartTree,

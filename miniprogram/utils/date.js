@@ -23,12 +23,6 @@ function isFutureDate(str) {
   return parseDate(str).getTime() > today;
 }
 
-function addDays(str, n) {
-  const d = parseDate(str);
-  d.setDate(d.getDate() + n);
-  return fmtDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
-}
-
 // 月份标题：2026年10月
 function monthTitle(year, month) {
   return year + '年' + month + '月';
@@ -74,11 +68,9 @@ function formatTime(ts) {
 
 module.exports = {
   pad,
-  fmtDate,
   todayStr,
   parseDate,
   isFutureDate,
-  addDays,
   monthTitle,
   monthGrid,
   weekDayCN,

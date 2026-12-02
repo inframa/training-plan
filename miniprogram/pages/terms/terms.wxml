@@ -1,12 +1,12 @@
 <view class="terms">
   <view class="section">
-    <view class="title">健身容量记录 小程序用户服务协议</view>
+    <view class="title">健身记录手册 小程序用户服务协议</view>
     <view class="update-date">更新日期：2026 年 11 月 26 日</view>
   </view>
 
   <view class="section">
     <view class="h1">一、协议的接受与修改</view>
-    <view class="p">欢迎使用"健身容量记录"小程序（以下简称"本小程序"）。在使用本小程序前，请您仔细阅读本协议的全部内容。您开始使用本小程序，即视为您已阅读并同意本协议的全部条款。</view>
+    <view class="p">欢迎使用"健身记录手册"小程序（以下简称"本小程序"）。在使用本小程序前，请您仔细阅读本协议的全部内容。您开始使用本小程序，即视为您已阅读并同意本协议的全部条款。</view>
     <view class="p">本小程序的开发者有权根据业务发展需要对本协议进行修改，修改后的协议将在本小程序内公告。继续使用本小程序即视为您接受修改后的协议。</view>
   </view>
 

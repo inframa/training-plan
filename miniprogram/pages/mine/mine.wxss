@@ -21,14 +21,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.mine-login-prompt {
-  border-left: 6rpx solid #07c160;
-}
-.mine-login-title {
-  font-size: 30rpx;
-  font-weight: 600;
-  margin-bottom: 8rpx;
-}
 .mine-user .muted {
   color: #8a9099;
   font-size: 24rpx;

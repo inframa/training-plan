@@ -1,5 +1,6 @@
 {
   "pages": [
+    "pages/login/login",
     "pages/calendar/calendar",
     "pages/actionLibrary/actionLibrary",
     "pages/planTemplate/planTemplate",
@@ -18,7 +19,7 @@
     "backgroundColor": "#F5F6FA",
     "backgroundTextStyle": "light",
     "navigationBarBackgroundColor": "#FFFFFF",
-    "navigationBarTitleText": "健身容量记录",
+    "navigationBarTitleText": "健身记录手册",
     "navigationBarTextStyle": "black"
   },
   "tabBar": {

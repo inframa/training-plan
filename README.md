@@ -9,6 +9,13 @@
 
 ## ✨ 功能概览
 
+### 登录与协议（启动页）
+- 小程序入口为登录页，必须先同意《用户服务协议》《隐私政策》并完成微信云登录
+- **未登录 / 未同意协议无法使用任何功能**，项目已移除访客（临时账户）模式
+- 首次登录引导完善头像 / 昵称（用微信内容安全 API 自动审核，无需人工处理），保存或跳过后永久生效；之后登录直接进入主页，不再提示
+- 登录失败停留在登录页可重试；网络恢复后自动补登录
+- 「我的」页可撤回协议同意，撤回即退出登录并回到登录页
+
 ### 训练日历（首页 Tab）
 - 月历渲染、日期状态（今天 / 选中 / 有记录 / 未训练 / 未来）
 - 每日训练摘要（标题 + 容量）、日期跳转、历史补录
@@ -30,7 +37,8 @@
 - 预设训练计划模板浏览与套用
 
 ### 我的（Tab）
-- 个人设置、反馈通道入口、关于彩蛋
+- 微信头像 / 昵称展示（登录时同步，可在登录页重新设置）、openid 复制
+- 训练统计、数据同步状态、反馈通道入口、协议同意状态（可撤回）、关于彩蛋
 
 ### 反馈通道
 - **用户端**：`pages/feedback` 提交反馈（bug / feature / experience / other），查看历史记录与管理员回复
@@ -45,7 +53,8 @@
 - 徒手 / 档位类不计容量并提示
 
 ### 数据架构
-- **离线优先**：所有写操作先落本地 storage，再推云端
+- **登录门禁**：登录前禁止一切业务云函数调用（仅 `login` 放行），未登录不产生任何云端数据
+- **离线优先**：登录后所有写操作先落本地 storage，再推云端
 - **自动同步**：启动 / 网络恢复自动按日期增量推送，服务端按 `(_openid, date)` 幂等 upsert
 - **用户隔离**：全部数据表按 `_openid` 隔离
 
@@ -56,14 +65,14 @@
 ```
 training-plan/
 ├── miniprogram/                 # 小程序前端
-│   ├── app.js                   # 全局入口：云开发初始化、登录、离线同步监听
-│   ├── app.json                 # 页面路由 + tabBar（4 Tab：日历/动作库/计划/我的）
+│   ├── app.js                   # 全局入口：云开发初始化、登录门禁、离线同步监听
+│   ├── app.json                 # 页面路由 + tabBar（登录页优先，4 Tab：日历/动作库/计划/我的）
 │   ├── app.wxss                 # 全局样式
 │   ├── sitemap.json
 │   │
 │   ├── api/                     # 云函数调用封装
-│   │   ├── core.js              # 通用 callFunction 封装 + 错误处理
-│   │   ├── login.js             # 登录
+│   │   ├── core.js              # 通用 callFunction 封装 + 登录门禁 + 错误处理
+│   │   ├── login.js             # 登录 + 资料更新（updateProfile，含内容安全审核）
 │   │   ├── action.js            # 动作库 CRUD
 │   │   ├── record.js            # 训练记录
 │   │   ├── feedback.js          # 反馈通道
@@ -92,6 +101,9 @@ training-plan/
 │   │   └── save-status-bar/     # 保存状态条
 │   │
 │   ├── pages/
+│   │   ├── login/               # 登录页（入口）：协议同意 + 微信登录 + 头像昵称同步
+│   │   ├── terms/               # 用户服务协议
+│   │   ├── privacy/             # 隐私政策
 │   │   ├── calendar/            # 训练日历（首页 Tab）
 │   │   ├── actionLibrary/       # 动作库（Tab）
 │   │   ├── planTemplate/        # 训练计划模板（Tab）
@@ -130,7 +142,7 @@ training-plan/
 
 | 集合 | 说明 | 关键字段 |
 |------|------|----------|
-| `user` | 用户表 | `_openid`, `createdAt` |
+| `user` | 用户表 | `_openid`, `createdAt`, `lastSyncAt`, `nickname`, `avatar` |
 | `action` | 动作库 | `_openid`, `name`, `part`, `gym`, `type`, `images[]`, `archived`, `lastUsedAt` |
 | `dailyRecord` | 每日训练快照 | `_openid`, `date`（YYYY-MM-DD）, `title`, `totalAi`, `createdAt`, `updatedAt` |
 | `dayAction` | 每日动作 | `_openid`, `dailyRecordId`, `actionSnapshot{}`, `seatLevel`, `sets[]` |
@@ -239,7 +251,7 @@ const ADMIN_KEY = 'change-me-please-2026';   // 改成你自己的强密钥
 
 ### 离线同步机制
 ```
-本地 storage 写入 → 标记待同步 → 启动 / 网络恢复触发 → store.retryAll() → 服务端幂等 upsert
+登录后本地 storage 写入 → 标记待同步 → 启动 / 网络恢复触发 → store.retryAll() → 服务端幂等 upsert
 ```
 服务端按 `(_openid, date)` 联合唯一索引保证幂等，同一天的数据整包覆盖。
 
@@ -254,7 +266,7 @@ const ADMIN_KEY = 'change-me-please-2026';   // 改成你自己的强密钥
 | 1002 | 无权限（数据非本人） |
 | 2001 | 参数错误 |
 | 3001 | 保存冲突 / 服务异常 |
-| 4001 | 网络异常（进入离线缓存重试） |
+| 4001 | 网络异常（进入离线缓存重试）；未登录时客户端直接拦截 |
 | 400 | 反馈参数校验失败 |
 | 403 | 管理员鉴权失败 |
 | 404 | 未知 action |
@@ -283,9 +295,9 @@ const ADMIN_KEY = 'change-me-please-2026';   // 改成你自己的强密钥
 
 | 文件 | 说明 |
 |------|------|
-| [user-manual/user-manual.html](user-manual/user-manual.html) | 用户操作手册 v1.1（6 章节） |
+| [user-manual/user-manual.html](user-manual/user-manual.html) | 用户操作手册 v1.2（6 章节） |
 | [web/admin.html](web/admin.html) | Web 端管理台 |
-| `小程序操作文档.docx` | Word 版操作文档 |
+| `小程序操作文档.docx` | Word 版操作文档（v2.3） |
 
 ---
 

@@ -110,4 +110,4 @@ function tempFileURLs(fileIds) {
   });
 }
 
-module.exports = { compressOne, chooseAndCompress, tempFileURLs, LONG_EDGE_STEPS, MAX_SIZE };
+module.exports = { compressOne, chooseAndCompress, tempFileURLs };

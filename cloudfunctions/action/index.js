@@ -44,6 +44,9 @@ function shape(doc) {
 
 exports.main = async (event) => {
   const { OPENID } = cloud.getWXContext();
+  // === DEBUG ===
+  console.log('[DEBUG action云函数] OPENID=', OPENID, 'event=', JSON.stringify(event).slice(0, 300));
+  // === END DEBUG ===
   if (!OPENID) return err(1001, '未登录');
   const col = db.collection('action');
   const { type } = event;
@@ -52,13 +55,16 @@ exports.main = async (event) => {
     // ---- 列表：搜索/筛选/分页，最近使用优先 ----
     if (type === 'list') {
       const where = { _openid: OPENID };
-      if (!event.showArchived) where.archived = false;
+      if (!event.showArchived) where.archived = _.neq(true); // 不是 false 精确匹配！字段不存在的老数据也能命中
       if (event.keyword) where.name = db.RegExp({ regexp: escapeReg(event.keyword), options: 'i' });
       if (event.bodyPart) where.bodyParts = event.bodyPart;
       if (event.gym) where.gym = event.gym;
       const page = Math.max(1, parseInt(event.page, 10) || 1);
       const pageSize = Math.min(200, Math.max(1, parseInt(event.pageSize, 10) || 50));
       const countRes = await col.where(where).count();
+      // === DEBUG ===
+      console.log('[DEBUG action list] where=', JSON.stringify(where), 'count=', countRes.total);
+      // === END DEBUG ===
       const res = await col
         .where(where)
         .orderBy('lastUsedAt', 'desc')
@@ -84,6 +90,7 @@ exports.main = async (event) => {
       if (invalid) return err(2001, invalid);
       const now = Date.now();
       const data = {
+        _openid: OPENID, // 云函数写库不会自动注入 _openid，必须显式写入，否则 list 的 _openid 过滤命中不到
         ...pickActionFields(action),
         name: action.name.trim(),
         archived: !!action.archived,
@@ -123,6 +130,7 @@ exports.main = async (event) => {
       const src = res.data[0];
       const now = Date.now();
       const data = {
+        _openid: OPENID,
         ...pickActionFields(src),
         name: (src.name || '') + ' 副本',
         archived: false,

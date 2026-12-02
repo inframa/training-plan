@@ -382,7 +382,7 @@
   <h1>健身容量记录</h1>
   <div class="divider"></div>
   <div class="subtitle">完整操作手册 · 用户端 &amp; 管理后台</div>
-  <div class="meta">v1.1 · 2026年11月</div>
+  <div class="meta">v1.2 · 2026年12月</div>
 </section>
 
 <div class="container">
@@ -394,6 +394,7 @@
     <li><a href="#ch1">产品简介</a></li>
     <li><a href="#ch2">用户端操作指南</a>
       <ol class="toc-sub">
+        <li><a href="#ch2-0">登录与协议</a></li>
         <li><a href="#ch2-1">训练日历</a></li>
         <li><a href="#ch2-2">训练记录详情</a></li>
         <li><a href="#ch2-3">计算器</a></li>
@@ -472,10 +473,39 @@
 <section class="chapter" id="ch2">
   <h2 class="chapter-title"><span class="chapter-num">2</span> 用户端操作指南</h2>
 
-  <!-- 2.1 训练日历 -->
-  <h3 id="ch2-1">2.1 训练日历</h3>
+  <!-- 2.1 登录与协议 -->
+  <h3 id="ch2-0">2.1 登录与协议</h3>
 
-  <p>打开小程序默认进入训练日历页面，按<b>月视图</b>展示每天的训练记录。</p>
+  <p>小程序采用<mark class="key">强制登录</mark>：未同意协议或未登录时，无法使用任何功能（已移除访客模式）。</p>
+
+  <h4>首次使用流程</h4>
+  <ol class="steps">
+    <li>打开小程序 → 进入<mark class="key">登录页</mark></li>
+    <li>阅读《用户服务协议》和《隐私政策》（可点击查看全文）</li>
+    <li>点 <b>「同意并登录」</b> → 自动获取微信身份（openid）并建档</li>
+    <li>首次登录可完善头像 / 昵称（自动审核），保存或跳过后进入「训练日历」首页；之后登录直接进入，记录会自动同步云端</li>
+  </ol>
+
+  <div class="callout info">
+    <strong>💡 关于头像 / 昵称</strong>
+    仅首次登录引导完善一次：昵称用 <code>input type="nickname"</code>、头像用 <code>chooseAvatar</code>，提交后由微信内容安全 API 自动审核（<code>msgSecCheck</code> / <code>imgSecCheck</code>），<b>无需你人工审核</b>。也可点「暂不设置」跳过，跳过后不再提示。
+  </div>
+
+  <h4>登录失败与重试</h4>
+  <p>登录失败时会停留在登录页并提示原因：可直接点 <b>「重新登录」</b>，网络恢复后也会自动补登录。登录成功前不会发起任何业务云函数调用。</p>
+
+  <div class="callout warn">
+    <strong>⚠️ 未登录不可使用</strong>
+    从分享或深链进入其他页面时，也会被强制跳回登录页；未登录期间不会产生任何云端数据，避免临时身份与正式账号的数据混淆。
+  </div>
+
+  <h4>撤回协议同意</h4>
+  <p>「我的」→「协议同意状态」→ 确认撤回后会立即退出登录，需重新同意协议并登录才能继续使用。</p>
+
+  <!-- 2.2 训练日历 -->
+  <h3 id="ch2-1">2.2 训练日历</h3>
+
+  <p>登录成功后进入训练日历页面，按<b>月视图</b>展示每天的训练记录。</p>
 
   <h4>日历格子含义</h4>
   <div class="status-legend">
@@ -500,7 +530,7 @@
   </div>
 
   <!-- 2.2 训练记录 -->
-  <h3 id="ch2-2">2.2 训练记录详情</h3>
+  <h3 id="ch2-2">2.3 训练记录详情</h3>
 
   <p>进入某天后，可以添加多个训练动作，每个动作包含若干组（set）。</p>
 
@@ -536,7 +566,7 @@
   </div>
 
   <!-- 2.3 计算器 -->
-  <h3 id="ch2-3">2.3 内置计算器</h3>
+  <h3 id="ch2-3">2.4 内置计算器</h3>
 
   <p>输入重量时，点击输入框旁的 <b>🧮</b> 按钮弹出计算器：</p>
   <ol class="steps">
@@ -552,7 +582,7 @@
   </div>
 
   <!-- 2.4 动作库 -->
-  <h3 id="ch2-4">2.4 动作库 &amp; 分类管理</h3>
+  <h3 id="ch2-4">2.5 动作库 &amp; 分类管理</h3>
 
   <p>动作库由两层组成：<mark class="key">身体部位分类树</mark>（如胸部、背部、腿部）和每个分类下的<mark class="key">训练动作</mark>（如卧推、深蹲、硬拉）。</p>
 
@@ -578,7 +608,7 @@
   <p>选中某个身体部位后，右侧显示该部位下的动作列表，可以搜索、新增、编辑、删除动作。每个动作记录：名称、所属部位、备注（动作要领）。</p>
 
   <!-- 2.5 计划模板 -->
-  <h3 id="ch2-5">2.5 训练计划模板</h3>
+  <h3 id="ch2-5">2.6 训练计划模板</h3>
 
   <p>当前提供 <b>4 套预设模板</b>，点击卡片可查看（自定义模板功能持续开发中）：</p>
 
@@ -593,13 +623,14 @@
   </table>
 
   <!-- 2.6 我的 & 反馈 -->
-  <h3 id="ch2-6">2.6 我的 &amp; 反馈通道</h3>
+  <h3 id="ch2-6">2.7 我的 &amp; 反馈通道</h3>
 
   <h4>功能矩阵</h4>
   <table>
     <thead><tr><th>区块</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td>👤 用户信息卡</td><td>渐变蓝头像 + openid 显示（本地用户显示「本地临时用户」）</td></tr>
+      <tr><td>👤 用户信息卡</td><td>微信头像 + 昵称 + openid 显示（登录页同步头像昵称）</td></tr>
+      <tr><td>🔐 协议同意状态</td><td>显示已同意 / 未同意，点击可撤回并退出登录</td></tr>
       <tr><td>📊 训练统计</td><td>遍历所有历史记录计算<b>已训练天数</b>和<b>累计容量</b></td></tr>
       <tr><td>🔄 数据同步</td><td>实时显示待同步条数，支持手动立即同步</td></tr>
       <tr><td>📝 <b>意见反馈</b></td><td>跳转反馈提交页，选类型、写内容、可选联系方式</td></tr>
@@ -737,6 +768,12 @@ calendar 页面
 
   <h4>B. 其他云函数</h4>
   <p><span class="path">login</span>、<span class="path">action</span>、<span class="path">record</span> 等云函数同理右键上传部署即可。</p>
+
+  <div class="callout warn">
+    <strong>⚠️ 必须部署 login 云函数</strong>
+    登录与资料保存都依赖 <code>login</code> 云函数（含 <code>updateProfile</code> 内容安全审核），未部署会一直停在登录页或无法保存头像昵称。右键 <span class="path">cloudfunctions/login</span> → 上传并部署：云端安装依赖。
+    另外需确认小程序已开通「内容安全」接口权限（mp 后台 → 开发 → 开发管理 → 接口设置），否则保存会报审核异常。
+  </div>
 
   <h3 id="ch4-3">4.3 云数据库配置</h3>
 
@@ -1004,7 +1041,7 @@ ADMIN_KEY 同时被写入：
   <table>
     <thead><tr><th>云函数</th><th>用途</th><th>入口文件</th></tr></thead>
     <tbody>
-      <tr><td><code>login</code></td><td>获取 openid，首次登录注册用户</td><td><span class="path">cloudfunctions/login/index.js</span></td></tr>
+      <tr><td><code>login</code></td><td>获取 openid、首次登录注册用户、updateProfile 更新头像/昵称（含内容安全审核）</td><td><span class="path">cloudfunctions/login/index.js</span></td></tr>
       <tr><td><code>action</code></td><td>动作库 CRUD + 分类树 CRUD</td><td><span class="path">cloudfunctions/action/index.js</span></td></tr>
       <tr><td><code>record</code></td><td>训练记录批量同步</td><td><span class="path">cloudfunctions/record/index.js</span></td></tr>
       <tr><td><code>feedback</code></td><td>反馈提交/查询/管理</td><td><span class="path">cloudfunctions/feedback/index.js</span></td></tr>
@@ -1025,7 +1062,8 @@ K.pending = 'tp_pending_dates'        // 待同步队列</code></pre>
 </div>
 
 <footer>
-  健身容量记录 v1.1 · 操作手册 · 2026年11月<br>
+  健身容量记录 v1.2 · 操作手册 · 2026年12月<br>
+  v1.2 新增：强制登录与隐私协议、登录时同步微信头像/昵称、移除访客模式<br>
   v1.1 新增：管理员回复、统计面板、搜索筛选、feedback 云函数完整 action 列表<br>
   本手册内容与代码同步更新，如有不一致请以代码为准
 </footer>

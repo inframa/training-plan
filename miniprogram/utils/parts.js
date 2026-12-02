@@ -23,4 +23,4 @@ function matchParts(selected, parts, tree) {
   return (parts || []).some((p) => set.has(p));
 }
 
-module.exports = { descendantSet, matchParts };
+module.exports = { matchParts };

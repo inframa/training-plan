@@ -58,8 +58,6 @@ function fmtVol(n) {
 }
 
 module.exports = {
-  round2,
-  setVolume,
   actionVolume,
   dayVolume,
   countDoneSets,

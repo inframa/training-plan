@@ -1,0 +1,56 @@
+<view class="login-page">
+  <image class="login-logo" src="/images/logo.jpg" mode="aspectFit"></image>
+  <view class="login-title">健身记录手册</view>
+  <view class="login-subtitle">记录每一次训练，见证每一点进步</view>
+
+  <!-- 正在登录 -->
+  <view wx:if="{{loading}}" class="login-card">
+    <view class="login-tip">正在登录…</view>
+  </view>
+
+  <!-- 完善资料（仅首次登录） -->
+  <view wx:elif="{{step === 'profile'}}" class="login-card">
+    <view class="login-profile-title">完善个人资料</view>
+    <view class="login-detail">仅首次登录需要，用于在「我的」页面展示；昵称和头像会经过自动内容审核，无需你人工处理</view>
+    <button class="login-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+      <image wx:if="{{profileAvatar}}" class="login-avatar-img" src="{{profileAvatar}}" mode="aspectFill"></image>
+      <view wx:else class="login-avatar-placeholder">选择头像</view>
+    </button>
+    <input
+      class="login-nickname-input"
+      type="nickname"
+      placeholder="点击填写昵称（可用微信昵称）"
+      value="{{profileNickname}}"
+      bindinput="onNicknameInput"
+      bindblur="onNicknameInput"
+    />
+    <view wx:if="{{profileError}}" class="login-profile-error">{{profileError}}</view>
+    <button class="login-btn-primary" bindtap="onSaveProfile" disabled="{{savingProfile}}">保存并进入</button>
+    <view class="login-skip" bindtap="onSkipProfile">暂不设置，直接进入 ›</view>
+  </view>
+
+  <!-- 待同意协议 -->
+  <view wx:elif="{{needConsent}}" class="login-card">
+    <view class="login-desc">使用本小程序前，请先阅读并同意：</view>
+    <view class="login-links">
+      <text class="login-link" bindtap="onViewTerms">《用户服务协议》</text>
+      <text class="login-sep"> 和 </text>
+      <text class="login-link" bindtap="onViewPrivacy">《隐私政策》</text>
+    </view>
+    <view class="login-detail">同意后将自动注册账号，获取微信身份标识（openid）用于云端数据存储与同步，不会收集其他敏感信息。不同意将无法使用本小程序。</view>
+    <button class="login-btn-primary" bindtap="onAgreeLogin">同意并登录</button>
+    <button class="login-btn-secondary" bindtap="onDisagree">不同意并退出</button>
+  </view>
+
+  <!-- 登录失败 -->
+  <view wx:else class="login-card">
+    <view class="login-error">{{error || '登录失败，请重试'}}</view>
+    <view class="login-detail">登录后才能使用本小程序，训练数据将同步到云端。</view>
+    <button class="login-btn-primary" bindtap="onRetry">重新登录</button>
+    <view class="login-links login-links-bottom">
+      <text class="login-link" bindtap="onViewTerms">《用户服务协议》</text>
+      <text class="login-sep"> 和 </text>
+      <text class="login-link" bindtap="onViewPrivacy">《隐私政策》</text>
+    </view>
+  </view>
+</view>

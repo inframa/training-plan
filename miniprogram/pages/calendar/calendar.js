@@ -11,8 +11,7 @@ Page({
     today: '',
     selected: '',
     marks: {},
-    monthMeta: { trained: 0, untrained: 0 },
-    showConsent: false  // 协议同意弹窗
+    monthMeta: { trained: 0, untrained: 0 }
   },
   unsub: null,
 
@@ -29,10 +28,6 @@ Page({
       this.refreshMarks();
       this.fetchMonth();
     });
-    // 首次进入：未同意 → 弹窗
-    if (!store.hasAgreedConsent()) {
-      this.setData({ showConsent: true });
-    }
   },
 
   onUnload() {
@@ -42,10 +37,6 @@ Page({
   onShow() {
     this.setData({ today: dateUtil.todayStr() });
     if (store.isReady()) this.refreshMarks();
-    // 每次切回前台也检查（防止从其他页面返回时弹窗被关掉）
-    if (!store.hasAgreedConsent()) {
-      this.setData({ showConsent: true });
-    }
   },
 
   refreshMarks() {
@@ -57,9 +48,8 @@ Page({
     this.setData({ marks, monthMeta: { trained, untrained } });
   },
 
-  // 拉取云端当月数据合并（临时账户跳过）
+  // 拉取云端当月数据合并
   async fetchMonth() {
-    if (store.isTempUser()) return; // 临时账户不读云端
     const { year, month } = this.data;
     const ym = year + '-' + dateUtil.pad(month);
     try {
@@ -112,37 +102,5 @@ Page({
 
   onFutureTap() {
     wx.showToast({ title: '未来日期暂不支持录入', icon: 'none' });
-  },
-
-  // ---------- 协议同意（强制模式）----------
-  async onAgreeConsent() {
-    store.markAgreedConsent();
-    this.setData({ showConsent: false });
-    wx.showLoading({ title: '注册登录中…' });
-    store.resetForConsent();
-    await store.ready(); // 内部已兜底：云登录失败降级为临时账户，不会抛异常
-    wx.hideLoading();
-    if (store.isTempUser()) {
-      // 云登录失败，降级临时账户
-      wx.showToast({ title: '网络异常，暂以访客模式使用', icon: 'none', duration: 2500 });
-    } else {
-      wx.showToast({ title: '注册成功！', icon: 'success' });
-    }
-    this.refreshMarks();
-    this.fetchMonth();
-  },
-
-  onDisagreeConsent() {
-    // 临时账户模式：关闭弹窗，允许继续使用（仅本地存储）
-    this.setData({ showConsent: false });
-    wx.showToast({ title: '当前为临时账户，数据仅存本地', icon: 'none', duration: 2000 });
-  },
-
-  onViewTerms() {
-    wx.navigateTo({ url: '/pages/terms/terms' });
-  },
-
-  onViewPrivacy() {
-    wx.navigateTo({ url: '/pages/privacy/privacy' });
   }
 });
