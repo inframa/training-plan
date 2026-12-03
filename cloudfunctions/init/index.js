@@ -6,7 +6,9 @@ const db = cloud.database();
 const COLLECTIONS = [
   'user', 'action', 'dailyRecord', 'dayAction', 'setRecord',
   'feedback',  // 用户反馈
-  'admins'     // 管理员 openid 白名单（为空时默认所有人都是管理员）
+  'admins',    // 管理员 openid 白名单（为空时默认所有人都是管理员）
+  'planTemplate', // 训练计划模板（云同步）
+  'partTree'      // 自定义部位分类树（云同步）
 ];
 
 exports.main = async () => {

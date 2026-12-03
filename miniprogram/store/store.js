@@ -17,10 +17,13 @@ const state = {
   today: '',
   library: [],        // 动作库缓存
   monthMarks: {},     // { '2026-10': { '2026-10-15': {title, volume, status} } }
-  templates: [],      // 训练计划模板 [{ id, name, createdAt, lastUsedAt, dayActions }]
+  templates: [],      // 训练计划模板 [{ id, name, createdAt, lastUsedAt, dayActions, updatedAt, synced }]
+  partTree: null,     // 自定义部位分类树；null = 使用默认
   pendingDates: [],   // 待同步的记录日期
   pendingDeletes: [], // 待同步的整日删除 { dailyRecordId, date }
   pendingActions: [], // 待同步的动作操作 { type, id, action? }
+  pendingTemplates: [], // 待同步的模板操作 { type: 'save'|'delete', id, template? }
+  pendingPartTree: false, // 部位分类树是否有未同步改动
   pendingAddActionId: '', // 动作编辑页 → 训练记录页 回写
   syncing: false
 };
@@ -54,7 +57,10 @@ function setPrefix(openid) {
     templates: 'u_' + openid + '_templates',
     pendingDates: 'u_' + openid + '_pending_dates',
     pendingDeletes: 'u_' + openid + '_pending_deletes',
-    pendingActions: 'u_' + openid + '_pending_actions'
+    pendingActions: 'u_' + openid + '_pending_actions',
+    pendingTemplates: 'u_' + openid + '_pending_templates',
+    partTree: 'u_' + openid + '_part_tree',
+    pendingPartTree: 'u_' + openid + '_pending_part_tree'
   };
 }
 
@@ -89,6 +95,19 @@ function migrateLegacyData(openid) {
     moved += moveBucket('u_' + LEGACY_GUEST_OPENID + '_', newPrefix);
     wx.setStorageSync('legacy_guest_migrated', 1);
   }
+  // 旧版设备级部位分类树（part_tree_v1，无 openid 隔离）→ 当前账号 key，一次性迁移后删除旧 key
+  const legacyTreeKey = 'part_tree_v1';
+  const legacyTree = wx.getStorageSync(legacyTreeKey);
+  const newTreeKey = newPrefix + 'part_tree';
+  if (!wx.getStorageSync(newTreeKey) && legacyTree && Array.isArray(legacyTree.tree) && legacyTree.tree.length) {
+    wx.setStorageSync(newTreeKey, {
+      tree: legacyTree.tree,
+      updatedAt: legacyTree.updatedAt || Date.now(),
+      synced: false
+    });
+    moved++;
+  }
+  wx.removeStorageSync(legacyTreeKey);
   wx.setStorageSync('last_openid', openid);
   if (moved) console.log('[migrate] 已迁移历史本地数据', moved, '项 →', openid);
 }
@@ -117,6 +136,9 @@ function enterUser(openid) {
   state.pendingDates = storage.get(K.pendingDates, []);
   state.pendingDeletes = storage.get(K.pendingDeletes, []);
   state.pendingActions = storage.get(K.pendingActions, []);
+  state.pendingTemplates = storage.get(K.pendingTemplates, []);
+  state.partTree = loadPartTreeLocal();
+  state.pendingPartTree = !!storage.get(K.pendingPartTree, false);
 }
 
 // 云登录：成功后切换身份、加载本地缓存并触发同步
@@ -133,6 +155,8 @@ async function login() {
     api.setCloudEnabled(true);
     notify();
     refreshLibrary();
+    refreshTemplates();
+    refreshPartTree();
     retryAll('login');
     return true;
   } catch (e) {
@@ -214,9 +238,12 @@ function logout() {
   state.library = [];
   state.monthMarks = {};
   state.templates = [];
+  state.partTree = null;
   state.pendingDates = [];
   state.pendingDeletes = [];
   state.pendingActions = [];
+  state.pendingTemplates = [];
+  state.pendingPartTree = false;
   api.setCloudEnabled(false);
   notify();
 }
@@ -477,6 +504,33 @@ async function retryAll() {
       }
       if (K) storage.set(K.pendingActions, state.pendingActions);
     }
+    // 模板 save/delete
+    if (state.pendingTemplates.length) {
+      const ops = state.pendingTemplates;
+      state.pendingTemplates = [];
+      if (K) storage.set(K.pendingTemplates, state.pendingTemplates);
+      for (const op of ops) {
+        try {
+          if (op.type === 'delete') {
+            await api.planTemplate.remove(op.id);
+          } else if (op.template) {
+            await api.planTemplate.save(op.template);
+            const t = state.templates.find((x) => x.id === op.id);
+            if (t) t.synced = true;
+          }
+        } catch (e) {
+          state.pendingTemplates.push(op); // 仍失败回滚进队列
+        }
+      }
+      if (K) {
+        storage.set(K.pendingTemplates, state.pendingTemplates);
+        storage.set(K.templates, state.templates);
+      }
+    }
+    // 部位分类树
+    if (state.pendingPartTree) {
+      await pushPartTree();
+    }
     // 记录推送
     if (state.pendingDates.length) {
       const dates = state.pendingDates.slice();
@@ -533,23 +587,118 @@ function getTemplate(id) {
   return state.templates.find((t) => t.id === id) || null;
 }
 
+// ---------- 模板云同步 ----------
+function persistTemplates() {
+  if (K) storage.set(K.templates, state.templates);
+}
+
+function queueTemplateOp(type, id, template) {
+  state.pendingTemplates = state.pendingTemplates.filter((op) => op.id !== id);
+  state.pendingTemplates.push({ type, id, template });
+  if (K) storage.set(K.pendingTemplates, state.pendingTemplates);
+}
+
+function dequeueTemplateOp(id) {
+  const before = state.pendingTemplates.length;
+  state.pendingTemplates = state.pendingTemplates.filter((op) => op.id !== id);
+  if (state.pendingTemplates.length !== before && K) {
+    storage.set(K.pendingTemplates, state.pendingTemplates);
+  }
+}
+
+// 推送单个模板上云：成功标 synced=true，失败进待同步队列（不阻塞本地）
+async function pushTemplate(tpl) {
+  if (!state.loggedIn) {
+    queueTemplateOp('save', tpl.id, tpl);
+    return false;
+  }
+  try {
+    await api.planTemplate.save(tpl);
+    tpl.synced = true;
+    dequeueTemplateOp(tpl.id);
+    persistTemplates();
+    return true;
+  } catch (e) {
+    tpl.synced = false;
+    queueTemplateOp('save', tpl.id, tpl);
+    return false;
+  }
+}
+
 function saveTemplate(tpl) {
   if (!K) return tpl;
   if (!tpl.id) tpl.id = uuid();
   const now = Date.now();
   if (!tpl.createdAt) tpl.createdAt = now;
+  tpl.updatedAt = now;
+  tpl.synced = false; // 本地有改动，待上云
   const idx = state.templates.findIndex((t) => t.id === tpl.id);
   if (idx >= 0) state.templates[idx] = tpl;
   else state.templates.push(tpl);
-  storage.set(K.templates, state.templates);
+  persistTemplates();
   notify();
+  pushTemplate(tpl); // 异步上云
   return tpl;
 }
 
 function deleteTemplate(id) {
   if (!K) return;
   state.templates = state.templates.filter((t) => t.id !== id);
-  storage.set(K.templates, state.templates);
+  persistTemplates();
+  notify();
+  if (state.loggedIn) {
+    api.planTemplate.remove(id).then(() => dequeueTemplateOp(id)).catch(() => queueTemplateOp('delete', id));
+  } else {
+    queueTemplateOp('delete', id);
+  }
+}
+
+// 登录/启动时合并云端模板：
+// - 本地未同步(synced!==true，含云同步前的老数据)→ 本地优先并上传
+// - 已同步但云端已无 → 云端被删 → 本地也删（删除跨设备传播）
+// - 云端有本地无 → 下载
+async function refreshTemplates() {
+  if (!state.loggedIn || !K) return;
+  let serverList;
+  try {
+    const res = await api.planTemplate.list();
+    serverList = res.list || [];
+  } catch (e) {
+    return; // 拉取失败保留本地
+  }
+  const serverMap = {};
+  serverList.forEach((t) => { serverMap[t.id] = t; });
+  const localMap = {};
+  state.templates.forEach((t) => { localMap[t.id] = t; });
+  const pendingMap = {};
+  state.pendingTemplates.forEach((op) => { pendingMap[op.id] = op; });
+
+  const merged = {};
+  state.templates.forEach((local) => {
+    const pend = pendingMap[local.id];
+    if (pend && pend.type === 'delete') return; // 本地已删待同步 → 不保留
+    if (local.synced !== true || pend) {
+      merged[local.id] = local; // 本地有新改动 → 本地优先
+    } else if (serverMap[local.id]) {
+      merged[local.id] = { ...serverMap[local.id], synced: true }; // 已同步 → 以云端为准
+    }
+    // 已同步但云端无 → 被其他设备删除 → 不保留
+  });
+  serverList.forEach((srv) => {
+    if (!localMap[srv.id] && !pendingMap[srv.id]) {
+      merged[srv.id] = { ...srv, synced: true }; // 云端新增 → 下载
+    }
+  });
+
+  state.templates = Object.values(merged);
+  persistTemplates();
+
+  // 上传所有未同步的本地模板（含云同步前的老数据）
+  const toUpload = state.templates.filter((t) => t.synced !== true);
+  for (const t of toUpload) {
+    await pushTemplate(t);
+  }
+  persistTemplates();
   notify();
 }
 
@@ -615,22 +764,82 @@ function recordFromTemplate(tpl, date) {
   };
 }
 
-// ---------- 自定义分类树（设备级偏好，本地存储） ----------
-const PART_TREE_KEY = 'part_tree_v1';
+// ---------- 自定义分类树（云同步，按 openid 隔离） ----------
+function loadPartTreeLocal() {
+  if (!K) return null;
+  const v = storage.get(K.partTree, null);
+  return v && Array.isArray(v.tree) && v.tree.length ? v.tree : null;
+}
 
 function getPartTree() {
-  const custom = wx.getStorageSync(PART_TREE_KEY);
-  if (custom && Array.isArray(custom.tree) && custom.tree.length) return custom.tree;
+  if (state.partTree && state.partTree.length) return state.partTree;
   return JSON.parse(JSON.stringify(DEFAULT_PART_TREE));
+}
+
+function markPartTreePending(v) {
+  state.pendingPartTree = !!v;
+  if (K) storage.set(K.pendingPartTree, state.pendingPartTree);
+}
+
+// 推送部位树上云：未登录或失败则标记待同步，交给 retryAll 重试
+async function pushPartTree() {
+  if (!K) return false;
+  if (!state.loggedIn) {
+    markPartTreePending(true);
+    return false;
+  }
+  try {
+    await api.partTree.save(state.partTree || null);
+    markPartTreePending(false);
+    if (state.partTree) {
+      storage.set(K.partTree, { tree: state.partTree, updatedAt: Date.now(), synced: true });
+    }
+    return true;
+  } catch (e) {
+    markPartTreePending(true);
+    return false;
+  }
+}
+
+// 登录/启动时合并云端部位树：本地有未同步改动优先上传，否则以云端为准
+async function refreshPartTree() {
+  if (!state.loggedIn || !K) return;
+  if (state.pendingPartTree) {
+    await pushPartTree();
+    return;
+  }
+  let serverTree = null;
+  try {
+    const res = await api.partTree.get();
+    serverTree = (res && res.tree) || null;
+  } catch (e) {
+    return; // 拉取失败保留本地
+  }
+  const local = loadPartTreeLocal();
+  if (serverTree) {
+    state.partTree = serverTree;
+    storage.set(K.partTree, { tree: serverTree, updatedAt: Date.now(), synced: true });
+    notify();
+  } else if (local) {
+    // 云端为空但本地有自定义（云同步上线前的本地数据）→ 上传
+    state.partTree = local;
+    await pushPartTree();
+    notify();
+  } else {
+    state.partTree = null;
+  }
 }
 
 // tree 结构与 DEFAULT_PART_TREE 一致：[{ label, children: [{label}] }]；传 null 恢复默认
 function setPartTree(tree) {
-  if (!tree || !tree.length) {
-    wx.removeStorageSync(PART_TREE_KEY);
-    return;
+  const custom = Array.isArray(tree) && tree.length ? tree : null;
+  state.partTree = custom;
+  if (K) {
+    if (custom) storage.set(K.partTree, { tree: custom, updatedAt: Date.now(), synced: false });
+    else storage.remove(K.partTree);
   }
-  wx.setStorageSync(PART_TREE_KEY, { tree, updatedAt: Date.now() });
+  notify();
+  pushPartTree();
 }
 
 module.exports = {
@@ -671,6 +880,7 @@ module.exports = {
   saveTemplate,
   deleteTemplate,
   useTemplate,
+  refreshTemplates,
   templateFromRecord,
   recordFromTemplate,
   // 月历
@@ -679,6 +889,7 @@ module.exports = {
   // 自定义分类树
   getPartTree,
   setPartTree,
+  refreshPartTree,
   // 同步
   retryAll,
   // 回写

@@ -1,0 +1,9 @@
+{
+  "name": "partTree",
+  "version": "1.0.0",
+  "description": "自定义部位分类树：读取/保存（云同步）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

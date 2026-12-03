@@ -16,6 +16,8 @@
 | 5 | `setRecord` | 每个动作下的训练组（重量×次数） | `record` 云函数 | `record` 云函数 | `_openid + dayActionId` |
 | 6 | `feedback` | 用户反馈（bug/建议/体验） | `feedback` 云函数 | 前端、管理台 | 自己用 `submitter`，管理员全量 |
 | 7 | `admins` | 管理员 openid 白名单 | `feedback` 云函数 | `feedback` 云函数 | 无（全局表） |
+| 8 | `planTemplate` | 训练计划模板（云同步） | `planTemplate` 云函数 | `planTemplate` 云函数 | `_openid` 精确匹配 |
+| 9 | `partTree` | 自定义部位分类树（云同步） | `partTree` 云函数 | `partTree` 云函数 | `_openid` 精确匹配 |
 
 ---
 
@@ -160,6 +162,35 @@
 
 ---
 
+### 8. `planTemplate` — 训练计划模板表（云同步）
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `_id` | string | 客户端生成 | 模板 ID（本地 uuid，保证离线创建幂等） |
+| `_openid` | string | ✅ | 归属用户（云函数显式写入） |
+| `name` | string | ❌ | 模板名称（空名兜底为「未命名模板」） |
+| `dayActions` | array | ✅ | 模板动作列表 `[{ actionId, snapshot, seat, handleType, sets: [{ weight, reps }] }]` |
+| `createdAt` | number | ❌ | 创建时间戳 |
+| `lastUsedAt` | number | ❌ | 最近使用时间戳 |
+| `updatedAt` | number | ✅ | 云端最后更新时间戳 |
+
+> `synced` 仅是客户端本地标记（是否已上云），不写入云端。
+
+---
+
+### 9. `partTree` — 自定义部位分类树（云同步）
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `_id` | string | 自动 | 文档 ID |
+| `_openid` | string | ✅ | 归属用户（云函数显式写入） |
+| `tree` | array | ✅ | 分类树 `[{ label, children: [{ label }] }]` |
+| `updatedAt` | number | ✅ | 最后更新时间戳 |
+
+> 每个用户最多一条文档；`tree` 为空时云端直接删除该文档（客户端回退到默认分类树）。
+
+---
+
 ## 三、表间关系图
 
 ```
@@ -195,10 +226,13 @@ admins.openid ────────────────── user._openi
 | `u_<openid>_library` | Action[] | 动作库本地缓存（从云端拉取 + 离线编辑合并） |
 | `u_<openid>_month_marks` | `{ 'YYYY-MM': { 'YYYY-MM-DD': { title, volume, status } } }` | 月历标记缓存 |
 | `u_<openid>_record_<YYYY-MM-DD>` | Record | 每日训练记录（整日 JSON） |
-| `u_<openid>_templates` | Template[] | 训练计划模板（**仅本地，无云端同步**） |
+| `u_<openid>_templates` | Template[] | 训练计划模板本地缓存（云端 `planTemplate` 集合同步，含 synced 标记） |
 | `u_<openid>_pending_dates` | string[] | 待推送到云端的记录日期列表 |
 | `u_<openid>_pending_deletes` | `{ dailyRecordId, date }[]` | 待推送的整日删除队列 |
 | `u_<openid>_pending_actions` | `{ type: 'create'|'update'|'delete', id, action? }[]` | 待推送的动作操作队列 |
+| `u_<openid>_pending_templates` | `{ type: 'save'|'delete', id, template? }[]` | 待推送的模板操作队列 |
+| `u_<openid>_part_tree` | `{ tree, updatedAt, synced }` | 自定义部位分类树本地缓存（云端 `partTree` 集合同步） |
+| `u_<openid>_pending_part_tree` | boolean | 部位分类树是否有未同步改动 |
 
 ### 设备级 Key（不随 openid 变化）
 
@@ -207,7 +241,7 @@ admins.openid ────────────────── user._openi
 | `consent_agreed` | `{ version: 1, at: timestamp }` | 协议同意标记（设备级；未同意不调用任何云函数） |
 | `last_openid` | string | 最后成功登录的 openid（仅用于回收历史版本遗留的本地数据） |
 | `legacy_guest_migrated` | number | 历史访客桶（`u_TMP_TEMP_ACCOUNT_*`）一次性回收标记 |
-| `part_tree_v1` | `{ tree: PartTree[] }` | 自定义部位分类树（设备偏好） |
+| `part_tree_v1` | `{ tree: PartTree[] }` | **已废弃**：旧版设备级部位分类树，登录时一次性迁移到 `u_<openid>_part_tree` 并删除 |
 
 ---
 
@@ -218,8 +252,12 @@ admins.openid ────────────────── user._openi
                                                       │
                                                       ├─→ pushDeleteDay (整日删除)
                                                       ├─→ api.action.create/update/remove (动作队列)
+                                                      ├─→ api.planTemplate.save/remove (模板队列)
+                                                      ├─→ api.partTree.save (部位分类树)
                                                       └─→ pushRecord (整日记录)
 云端返回 ──→ refreshLibrary() 合并 pendingActions ──→ 更新本地缓存
+         └─→ refreshTemplates() 双向合并（本地上传/云端下载/删除传播）──→ 更新本地模板
+         └─→ refreshPartTree() 双向合并（本地优先/云端为准）──→ 更新本地分类树
 ```
 
 **未登录拦截**（登录门禁）：
@@ -282,7 +320,7 @@ admins.openid ────────────────── user._openi
 ```bash
 # 微信开发者工具 → 云开发 → 云函数 → init → 云端测试
 ```
-它会尝试创建 7 个集合：`user`, `action`, `dailyRecord`, `dayAction`, `setRecord`, `feedback`, `admins`（已存在则跳过）。
+它会尝试创建 9 个集合：`user`, `action`, `dailyRecord`, `dayAction`, `setRecord`, `feedback`, `admins`, `planTemplate`, `partTree`（已存在则跳过）。
 
 ### 安全规则
 CloudBase 默认规则：**仅创建者可读写**。免费版无法修改，所有跨用户操作必须走云函数。
@@ -303,4 +341,6 @@ CloudBase 默认规则：**仅创建者可读写**。免费版无法修改，所
 | `action` | `list`, `detail`, `create`, `update`, `copy`, `archive`, `delete` | `action` |
 | `record` | `save`, `get`, `month`, `lastAction`, `delete` | `dailyRecord`, `dayAction`, `setRecord`, `action` |
 | `feedback` | `submit`, `list`, `listAll`, `markResolved`, `reply`, `delete`, `stats`, `checkAdmin`, `listAdmins`, `addAdmin`, `removeAdmin` | `feedback`, `admins` |
+| `planTemplate` | `list`, `save`, `delete` | `planTemplate` |
+| `partTree` | `get`, `save` | `partTree` |
 | `init` | 创建全部集合 | - |
