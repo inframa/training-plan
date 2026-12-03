@@ -12,6 +12,7 @@
     "pages/actionDetail/actionDetail",
     "pages/feedback/feedback",
     "pages/profile/profile",
+    "pages/nickname/nickname",
     "pages/admin/admin",
     "pages/terms/terms",
     "pages/privacy/privacy"
@@ -57,5 +58,6 @@
   },
   "sitemapLocation": "sitemap.json",
   "style": "v2",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "__usePrivacyCheck__": true
 }

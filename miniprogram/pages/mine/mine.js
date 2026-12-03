@@ -8,6 +8,13 @@ function fmtDate(ts) {
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
 
+// openid 脱敏：保留前 3 位和后 3 位
+function maskOpenid(id) {
+  if (!id) return '';
+  if (id.length <= 6) return id;
+  return id.slice(0, 3) + '***' + id.slice(-3);
+}
+
 Page({
   data: {
     openid: '',
@@ -55,6 +62,7 @@ Page({
       (store.state.pendingPartTree ? 1 : 0);
     const patch = {
       openid: openid || '',
+      openidMasked: maskOpenid(openid),
       trainingDays,
       totalVolume: totalVol.toLocaleString(),
       syncStatus: pendingCount ? ('待同步 ' + pendingCount + ' 条') : '已同步',

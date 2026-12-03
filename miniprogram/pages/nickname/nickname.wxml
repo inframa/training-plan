@@ -1,0 +1,19 @@
+<view class="nickname-wrap">
+  <view class="field">
+    <input
+      class="field-input"
+      type="nickname"
+      focus="{{true}}"
+      placeholder="请输入昵称"
+      placeholder-class="ph"
+      value="{{nickname}}"
+      bindinput="onInput"
+    />
+  </view>
+
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+
+  <button class="submit" bindtap="onSave" disabled="{{saving}}">{{saving ? '保存中…' : '保存'}}</button>
+
+  <view class="tip">昵称会经过自动内容审核，无需人工处理</view>
+</view>

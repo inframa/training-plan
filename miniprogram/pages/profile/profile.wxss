@@ -1,69 +1,123 @@
-.profile-card {
-  padding: 40rpx 32rpx;
+/* 个人信息：与微信原生个人资料页一致 */
+page {
+  background: #ededed;
 }
-.profile-title {
-  font-size: 32rpx;
-  font-weight: 600;
-  text-align: center;
-  margin-bottom: 28rpx;
+
+.profile-wrap {
+  min-height: 100vh;
+  background: #ededed;
+  padding-top: 20rpx;
+  box-sizing: border-box;
 }
-.profile-avatar-btn {
-  width: 160rpx;
-  height: 160rpx;
-  margin: 0 auto 32rpx;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  overflow: hidden;
-  background: #f2f3f7;
+
+/* ---- 列表 ---- */
+.list {
+  background: #ffffff;
+}
+
+.row {
   display: flex;
   align-items: center;
-  justify-content: center;
+  min-height: 112rpx;
+  padding: 0 32rpx;
+  box-sizing: border-box;
+  position: relative;
 }
-.profile-avatar-btn::after {
-  border: none;
+/* 0.5px 分割线，左侧缩进与文字对齐 */
+.row::after {
+  content: '';
+  position: absolute;
+  left: 32rpx;
+  right: 0;
+  bottom: 0;
+  height: 1rpx;
+  background: #e5e5e5;
+  transform: scaleY(0.5);
+  transform-origin: bottom;
 }
-.profile-avatar-img {
-  width: 100%;
-  height: 100%;
+.row-last::after {
+  display: none;
+}
+
+.label {
+  flex-shrink: 0;
+  font-size: 34rpx;
+  color: #000000;
+}
+
+/* 右侧区域：margin-left:auto 保证整体贴最右 */
+.right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.value {
+  margin-left: auto;
+  max-width: 420rpx;
+  font-size: 34rpx;
+  color: #000000;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 右侧箭头 */
+.arrow {
+  margin-left: 8rpx;
+  font-size: 36rpx;
+  line-height: 1;
+  color: #c4c8ce;
+  flex-shrink: 0;
+}
+
+/* ---- 头像：固定尺寸容器，图片铺满，按钮透明覆盖 ---- */
+.avatar-wrap {
+  position: relative;
+  width: 112rpx;
+  height: 112rpx;
+  flex-shrink: 0;
+}
+
+.avatar {
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 12rpx;
+  background: #f2f2f2;
   display: block;
 }
-.profile-avatar-ph {
-  font-size: 24rpx;
-  color: #8a9099;
+.avatar-empty {
+  font-size: 22rpx;
+  color: #999999;
+  line-height: 112rpx;
   text-align: center;
 }
-.profile-input {
-  height: 88rpx;
-  box-sizing: border-box;
-  background: #f5f6fa;
+
+/* 透明覆盖按钮：与头像完全重合，只负责接收点击 */
+.avatar-mask {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 112rpx;
+  height: 112rpx;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: none;
   border-radius: 12rpx;
-  padding: 0 24rpx;
-  font-size: 28rpx;
-  margin-bottom: 24rpx;
+  z-index: 2;
 }
-.profile-error {
-  font-size: 24rpx;
-  color: #e5484d;
-  text-align: center;
-  margin-bottom: 20rpx;
-}
-.profile-save {
-  width: 100%;
-  height: 88rpx;
-  line-height: 88rpx;
-  border-radius: 12rpx;
-  background: #2e6be6;
-  color: #fff;
-  font-size: 30rpx;
+.avatar-mask::after {
   border: none;
 }
-.profile-save::after {
-  border: none;
-}
-.profile-tip {
+
+/* ---- 说明 ---- */
+.tip {
   margin-top: 24rpx;
+  padding: 0 32rpx;
   text-align: center;
   font-size: 24rpx;
-  color: #9aa3ae;
+  color: #999999;
 }

@@ -13,6 +13,21 @@
   min-width: 0;
   margin-left: 24rpx;
 }
+.mine-nickname-row {
+  display: flex;
+  align-items: center;
+}
+.mine-nickname-row .mine-nickname {
+  flex: 1;
+  min-width: 0;
+}
+.mine-arrow {
+  margin-left: 8rpx;
+  font-size: 34rpx;
+  line-height: 1;
+  color: #c4c8ce;
+  flex-shrink: 0;
+}
 .mine-nickname {
   font-size: 34rpx;
   font-weight: 600;
@@ -47,32 +62,32 @@
   justify-content: center;
   flex-shrink: 0;
 }
-/* 头像：80rpx 圆形 */
+/* 头像：96rpx 方形小圆角（与微信一致） */
 .mine-avatar-btn {
-  width: 80rpx;
-  height: 80rpx;
-  min-width: 80rpx;
-  min-height: 80rpx;
-  border-radius: 50%;
+  width: 96rpx;
+  height: 96rpx;
+  min-width: 96rpx;
+  min-height: 96rpx;
+  border-radius: 12rpx;
   overflow: hidden;
   flex-shrink: 0;
 }
 .mine-avatar-btn .mine-avatar-img {
   width: 100%;
   height: 100%;
-  border-radius: 50%;
+  border-radius: 12rpx;
   display: block;
 }
 .mine-avatar {
   width: 100%;
   height: 100%;
-  border-radius: 50%;
+  border-radius: 12rpx;
   background: #e8f0ff;
   color: #2e6be6;
-  font-size: 30rpx;
+  font-size: 32rpx;
   font-weight: 600;
   text-align: center;
-  line-height: 80rpx;
+  line-height: 96rpx;
 }
 .mine-stats {
   display: flex;

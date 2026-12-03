@@ -1,0 +1,66 @@
+/* 更改昵称：微信风格输入页 */
+page {
+  background: #ededed;
+}
+
+.nickname-wrap {
+  min-height: 100vh;
+  background: #ededed;
+  padding-top: 20rpx;
+  box-sizing: border-box;
+}
+
+.field {
+  background: #ffffff;
+  padding: 0 32rpx;
+  height: 112rpx;
+  display: flex;
+  align-items: center;
+}
+
+.field-input {
+  flex: 1;
+  height: 80rpx;
+  font-size: 34rpx;
+  color: #000000;
+}
+.ph {
+  color: #b2b2b2;
+}
+
+.error {
+  margin-top: 20rpx;
+  font-size: 26rpx;
+  color: #fa5151;
+  text-align: center;
+}
+
+.submit {
+  width: 320rpx;
+  height: 76rpx;
+  margin: 60rpx auto 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 12rpx;
+  background: #2e6be6;
+  color: #ffffff;
+  font-size: 30rpx;
+  line-height: 1;
+}
+.submit::after {
+  border: none;
+}
+.submit[disabled] {
+  opacity: 0.6;
+  color: #ffffff;
+}
+
+.tip {
+  margin-top: 24rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #999999;
+}

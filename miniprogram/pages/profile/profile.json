@@ -1,3 +1,5 @@
 {
-  "navigationBarTitleText": "编辑资料"
+  "navigationBarTitleText": "个人信息",
+  "navigationBarBackgroundColor": "#EDEDED",
+  "navigationBarTextStyle": "black"
 }
