@@ -56,7 +56,7 @@
 
 ## 四、部署云函数
 
-项目有 5 个云函数，**每个都要右键部署**：
+项目有 7 个云函数，**每个都要右键部署**：
 
 在开发者工具左侧文件树 → 依次右键以下目录 → **上传并部署：云端安装依赖**（⚠️ 不要选「仅上传代码」）
 
@@ -64,13 +64,17 @@
 ☑️ cloudfunctions/login       → 用户登录 + 资料更新（updateProfile，含内容安全审核）
 ☑️ cloudfunctions/record     → 训练记录 CRUD
 ☑️ cloudfunctions/action     → 动作库 CRUD
-☑️ cloudfunctions/feedback   → 反馈通道 + 管理员鉴权（含 ADMIN_KEY）
+☑️ cloudfunctions/planTemplate → 训练计划模板云同步
+☑️ cloudfunctions/partTree   → 自定义部位分类树云同步
+☑️ cloudfunctions/feedback   → 反馈通道 + 管理员鉴权（ADMIN_KEY 走环境变量）
 ☑️ cloudfunctions/init       → 一次性运行，创建数据库集合
 ```
 
-> ⚠️ feedback 云函数里有一个硬编码的密钥 `ADMIN_KEY`，**部署前务必改成你自己的**：
-> 打开 `cloudfunctions/feedback/index.js` → 第 11 行 `const ADMIN_KEY = 'ivXQwWZwOUgu2KGvYUeEoVhpyAVX/twtZ2LpYzvHgg4=';`
-> 改成你想要的强随机字符串，比如执行 `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` 生成一个。
+> ℹ️ `login` 云函数自带 `config.json`，声明了 `security.msgSecCheck` / `security.imgSecCheck` 的调用权限（云端安装依赖时自动生效），否则保存头像 / 昵称会报审核服务异常。
+
+> ⚠️ `ADMIN_KEY` 已改为**云函数环境变量**，不再硬编码在源码里（避免随仓库泄露）。
+> 部署 `feedback` 云函数后，在云开发控制台 → 云函数 → `feedback` → 配置 → 环境变量中新增 `ADMIN_KEY`，值为你的强随机字符串（未配置则该密钥通道自动关闭，只能靠 `admins` 白名单鉴权）。
+> 生成随机串：`node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
 
 ---
 
@@ -82,7 +86,7 @@
 2. 在云开发控制台出现的测试面板里，直接点 **「测试」** 按钮
 3. 等几秒 → 应该看到所有集合返回 `created` 或 `exists`
 
-这一步会创建 7 个集合：
+这一步会创建 9 个集合：
 
 | 集合名 | 用途 |
 |--------|------|
@@ -91,6 +95,8 @@
 | `dailyRecord` | 每日训练记录 |
 | `dayAction` | 当日动作明细 |
 | `setRecord` | 每组训练记录 |
+| `planTemplate` | 训练计划模板（云同步） |
+| `partTree` | 自定义部位分类树（云同步） |
 | `feedback` | 用户反馈 |
 | `admins` | 管理员白名单（为空=默认所有人可进管理台） |
 
@@ -149,7 +155,7 @@
 
 打开 admin.html → 填：
 - **环境 ID**：你创建云开发时的 ID（如 `cloud1-xxxx`）
-- **管理密钥**：你在 feedback/index.js 里设置的 `ADMIN_KEY`
+- **管理密钥**：你在云函数环境变量里配置的 `ADMIN_KEY`
 - 点 **「连接云开发」** → 成功后就能看到反馈列表 + 统计面板
 
 ---
@@ -316,9 +322,9 @@ feedback 云函数没部署 / 没装依赖。微信开发者工具 → 右键 fe
 □ 注册个人小程序账号，拿到 AppID
 □ 创建云开发环境，记下环境 ID
 □ 开发者工具导入项目，关联云环境
-□ 5 个云函数全部部署（云端安装依赖）
-□ 跑 init 云函数创建 7 个集合
-□ feedback/index.js 里 ADMIN_KEY 改成自己的
+□ 7 个云函数全部部署（云端安装依赖）
+□ 跑 init 云函数创建 9 个集合
+□ feedback 云函数环境变量已配置 ADMIN_KEY
 □ 云函数安全规则改 {"*":{"invoke":true}}
 □ 授权管理：匿名登录开 + Web 安全域名加
 □ 隐私保护指引中声明「用户信息（昵称、头像）」

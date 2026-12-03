@@ -1,0 +1,69 @@
+.profile-card {
+  padding: 40rpx 32rpx;
+}
+.profile-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  text-align: center;
+  margin-bottom: 28rpx;
+}
+.profile-avatar-btn {
+  width: 160rpx;
+  height: 160rpx;
+  margin: 0 auto 32rpx;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #f2f3f7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.profile-avatar-btn::after {
+  border: none;
+}
+.profile-avatar-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.profile-avatar-ph {
+  font-size: 24rpx;
+  color: #8a9099;
+  text-align: center;
+}
+.profile-input {
+  height: 88rpx;
+  box-sizing: border-box;
+  background: #f5f6fa;
+  border-radius: 12rpx;
+  padding: 0 24rpx;
+  font-size: 28rpx;
+  margin-bottom: 24rpx;
+}
+.profile-error {
+  font-size: 24rpx;
+  color: #e5484d;
+  text-align: center;
+  margin-bottom: 20rpx;
+}
+.profile-save {
+  width: 100%;
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 12rpx;
+  background: #2e6be6;
+  color: #fff;
+  font-size: 30rpx;
+  border: none;
+}
+.profile-save::after {
+  border: none;
+}
+.profile-tip {
+  margin-top: 24rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #9aa3ae;
+}

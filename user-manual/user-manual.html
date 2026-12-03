@@ -446,7 +446,7 @@
     <div class="feature-card">
       <div class="f-icon">🗂️</div>
       <div class="f-title">计划模板</div>
-      <div class="f-desc">内置推拉腿三分法、上下肢二分法等预设模板，自定义模板持续开发中</div>
+      <div class="f-desc">自定义训练计划模板：新建 / 编辑 / 套用 / 从记录生成，云端同步</div>
     </div>
     <div class="feature-card">
       <div class="f-icon">📤</div>
@@ -464,7 +464,7 @@
   <div class="status-legend">
     <div class="sl-item"><span class="dot blue"></span><b>训练日历</b> — 主页入口</div>
     <div class="sl-item"><span class="dot gray"></span><b>动作库</b> — 管理身体部位和动作</div>
-    <div class="sl-item"><span class="dot gray"></span><b>训练计划</b> — 预设模板和自定义模板</div>
+    <div class="sl-item"><span class="dot gray"></span><b>训练计划</b> — 自定义模板（云端同步）</div>
     <div class="sl-item"><span class="dot gray"></span><b>我的</b> — 统计、反馈、设置</div>
   </div>
 </section>
@@ -610,15 +610,15 @@
   <!-- 2.5 计划模板 -->
   <h3 id="ch2-5">2.6 训练计划模板</h3>
 
-  <p>当前提供 <b>4 套预设模板</b>，点击卡片可查看（自定义模板功能持续开发中）：</p>
+  <p>训练计划模板支持<b>自定义</b>：新建 / 编辑 / 删除模板，可从历史训练记录一键生成模板，也可用模板一键生成当日训练记录。模板会<b>云端同步</b>，换设备或重装后登录即可恢复；删除操作同样跨设备生效。</p>
 
   <table>
-    <thead><tr><th>模板</th><th>适用人群</th><th>结构</th></tr></thead>
+    <thead><tr><th>能力</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td>推拉腿 三分法</td><td>进阶训练者</td><td>Push / Pull / Leg 三天循环</td></tr>
-      <tr><td>上下肢 二分法</td><td>有一定基础</td><td>上肢日 / 下肢日 两天循环</td></tr>
-      <tr><td>全身 一分法</td><td>新手 / 时间有限</td><td>每次全身训练</td></tr>
-      <tr><td>PPL 六循环</td><td>高级训练者</td><td>Push / Pull / Leg × 两周循环</td></tr>
+      <tr><td>新建 / 编辑</td><td>自定义模板名称与动作、组数、重量</td></tr>
+      <tr><td>从记录生成</td><td>把某天已完成的训练一键存为模板</td></tr>
+      <tr><td>套用模板</td><td>一键生成当日训练记录（所有组默认未完成）</td></tr>
+      <tr><td>云同步</td><td>本地优先 + 离线队列，登录后自动与云端双向合并</td></tr>
     </tbody>
   </table>
 
@@ -629,7 +629,7 @@
   <table>
     <thead><tr><th>区块</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td>👤 用户信息卡</td><td>微信头像 + 昵称 + openid 显示（登录页同步头像昵称）</td></tr>
+      <tr><td>👤 用户信息卡</td><td>微信头像 + 昵称 + openid 显示；<b>点击卡片可随时编辑头像 / 昵称</b>（首次登录可跳过，之后仍可补录）</td></tr>
       <tr><td>🔐 协议同意状态</td><td>显示已同意 / 未同意，点击可撤回并退出登录</td></tr>
       <tr><td>📊 训练统计</td><td>遍历所有历史记录计算<b>已训练天数</b>和<b>累计容量</b></td></tr>
       <tr><td>🔄 数据同步</td><td>实时显示待同步条数，支持手动立即同步</td></tr>
@@ -735,9 +735,8 @@ calendar 页面
   <h4>A. feedback 云函数（反馈功能必需）</h4>
   <ol class="steps">
     <li>打开 <span class="path">cloudfunctions/feedback/index.js</span></li>
-    <li>找到顶部，把 <code>ADMIN_KEY</code> 改成你自己的随机字符串：
-      <pre><code>const ADMIN_KEY = 'your-random-secret-string-here';</code></pre>
-    </li>
+    <li>部署后到云开发控制台 → 云函数 → <span class="path">feedback</span> → 配置 → 环境变量，新增 <code>ADMIN_KEY</code>，值为你自己的随机字符串</li>
+    <li>（未配置时该密钥通道自动关闭，仅 <code>admins</code> 白名单生效）</li>
     <li>（可选）<code>ADMIN_OPENIDS</code> 数组里加上你的 openid，这样小程序端彩蛋也能识别管理员</li>
     <li>微信开发者工具中，左侧 <span class="path">cloudfunctions/feedback</span> 文件夹上<b>右键</b></li>
     <li>选择 <b>「上传并部署：云端安装依赖」</b></li>
@@ -969,9 +968,9 @@ ADMIN_KEY 同时被写入：
   <div class="callout danger">
     <strong>🔴 安全提醒</strong>
     <ul style="margin:6px 0 0 20px;font-size:14px">
-      <li>生产环境请把 <code>ADMIN_KEY</code> 换成足够长的随机字符串（≥ 24 字符）</li>
+      <li>生产环境请在云函数环境变量里把 <code>ADMIN_KEY</code> 设为足够长的随机字符串（≥ 24 字符）</li>
       <li>Web 端管理台 HTML 是公开的（静态托管），<b>密钥只存在浏览器 localStorage</b>，不会硬编码在 HTML 里</li>
-      <li>密钥泄露后请立即修改云函数里的 <code>ADMIN_KEY</code> 并重新部署</li>
+      <li>密钥泄露后请立即修改云函数环境变量的 <code>ADMIN_KEY</code>（修改后自动生效，无需重新部署）</li>
     </ul>
   </div>
 </section>

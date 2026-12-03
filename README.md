@@ -4,6 +4,7 @@
 
 > 完整操作手册见 → [user-manual/user-manual.html](user-manual/user-manual.html)
 > 管理后台 Web 端见 → [web/admin.html](web/admin.html)
+> 版本更新记录见 → [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
@@ -34,11 +35,14 @@
 - 快照机制：当日保存动作信息快照，动作库编辑 / 归档 / 删除不追溯影响历史
 
 ### 训练计划模板（Tab）
-- 预设训练计划模板浏览与套用
+- 模板 CRUD：新建 / 编辑 / 删除 / 查看详情，支持从训练记录生成模板、用模板一键生成训练记录
+- 最近使用优先排序
+- **云同步**：本地优先写入 + 离线队列重试，登录时双向合并；换设备自动恢复，删除跨设备生效
 
 ### 我的（Tab）
-- 微信头像 / 昵称展示（登录时同步，可在登录页重新设置）、openid 复制
-- 训练统计、数据同步状态、反馈通道入口、协议同意状态（可撤回）、关于彩蛋
+- 微信头像 / 昵称展示，**点击资料卡可随时编辑**（首次登录可跳过，之后仍可补录）
+- openid 复制、训练统计、数据同步状态、反馈通道入口、协议同意状态（可撤回）、关于彩蛋
+- 自定义部位分类树入口（云同步）
 
 ### 反馈通道
 - **用户端**：`pages/feedback` 提交反馈（bug / feature / experience / other），查看历史记录与管理员回复
@@ -56,6 +60,7 @@
 - **登录门禁**：登录前禁止一切业务云函数调用（仅 `login` 放行），未登录不产生任何云端数据
 - **离线优先**：登录后所有写操作先落本地 storage，再推云端
 - **自动同步**：启动 / 网络恢复自动按日期增量推送，服务端按 `(_openid, date)` 幂等 upsert
+- **模板与分类树同步**：云端集合 `planTemplate` / `partTree`，本地优先 + 离线队列 + 登录双向合并
 - **用户隔离**：全部数据表按 `_openid` 隔离
 
 ---
@@ -75,6 +80,8 @@ training-plan/
 │   │   ├── login.js             # 登录 + 资料更新（updateProfile，含内容安全审核）
 │   │   ├── action.js            # 动作库 CRUD
 │   │   ├── record.js            # 训练记录
+│   │   ├── planTemplate.js      # 训练计划模板（云同步）
+│   │   ├── partTree.js          # 自定义部位分类树（云同步）
 │   │   ├── feedback.js          # 反馈通道
 │   │   ├── image.js             # 图片上传
 │   │   └── index.js             # 统一导出
@@ -112,6 +119,7 @@ training-plan/
 │   │   ├── actionEdit/          # 动作编辑
 │   │   ├── actionDetail/        # 动作详情
 │   │   ├── feedback/            # 反馈提交 + 历史
+│   │   ├── profile/             # 编辑头像 / 昵称（我的页进入）
 │   │   └── admin/               # 小程序端管理员页面（彩蛋入口）
 │   │
 │   └── images/tab/              # tabBar 图标（4 组 × 2：普通 + 选中态）
@@ -120,6 +128,8 @@ training-plan/
 │   ├── login/                   # 换取 openid，维护 user 表
 │   ├── action/                  # 动作库 list/detail/create/update/copy/archive/delete
 │   ├── record/                  # 训练记录 save/get/month/lastAction/delete
+│   ├── planTemplate/            # 训练计划模板 list/save/delete（云同步）
+│   ├── partTree/                # 自定义部位分类树 get/save（云同步）
 │   ├── feedback/                # 反馈通道（11 个 action + admins 集合鉴权）
 │   └── init/                    # 创建业务集合（部署后执行一次）
 │
@@ -131,6 +141,9 @@ training-plan/
 │
 ├── cloudbaserc.json              # 云开发配置（envId 用 {{env.ENV_ID}} 占位）
 ├── project.config.json           # 小程序项目配置（appid: wxd965dd25294fbdab）
+├── CHANGELOG.md                  # 版本更新日志
+├── DATABASE.md                   # 数据库表结构与同步机制说明
+├── DEPLOY.md                     # 部署上线步骤
 └── README.md
 ```
 
@@ -181,27 +194,31 @@ wx.cloud.init({ env: 'your-env-id' });
 
 **3. 部署云函数**
 
-右键 `cloudfunctions/` 下各云函数目录 → **上传并部署：云端安装依赖**。需要部署 5 个：
+右键 `cloudfunctions/` 下各云函数目录 → **上传并部署：云端安装依赖**。需要部署 7 个：
 
 | 云函数 | 说明 |
 |--------|------|
-| `login` | 登录鉴权 |
+| `login` | 登录鉴权 + 资料更新（含内容安全审核，需 `config.json` openapi 权限） |
 | `action` | 动作库管理 |
 | `record` | 训练记录 |
-| `feedback` | 反馈通道（**需配置 ADMIN_KEY**，见下方） |
+| `planTemplate` | 训练计划模板（云同步） |
+| `partTree` | 自定义部位分类树（云同步） |
+| `feedback` | 反馈通道（**需配置环境变量 ADMIN_KEY**，见下方） |
 | `init` | 首次部署执行一次，创建业务集合 |
 
 **4. 初始化数据库**
 
-云开发控制台 → 云函数 → `init` → **测试**，自动创建 7 个集合（新增 `feedback` 和 `admins`）。
+云开发控制台 → 云函数 → `init` → **测试**，自动创建 9 个集合（含 `planTemplate`、`partTree`）。
 
 **5. 配置反馈管理员（可选）**
 
-编辑 `cloudfunctions/feedback/index.js` 中的 ADMIN_KEY（Web 端 + 小程序彩蛋通用密钥）：
+在云开发控制台 → 云函数 → `feedback` → 配置 → 环境变量中新增 `ADMIN_KEY`（Web 端 + 小程序彩蛋通用密钥）：
 
-```js
-const ADMIN_KEY = 'change-me-please-2026';   // 改成你自己的强密钥
 ```
+ADMIN_KEY = 你的强随机字符串
+```
+
+> 密钥不再写进源码，未配置时该通道自动关闭，仅 `admins` 白名单生效。
 
 **首次部署默认所有人都是管理员**（`admins` 集合为空时自动开放）。建议首次登录后尽快通过管理台（密钥登录）把核心管理员加入 `admins` 集合，之后变成白名单模式。
 

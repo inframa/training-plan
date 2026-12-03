@@ -1,6 +1,5 @@
 // 登录页：未同意协议或未登录时拦截在此；首次登录引导完善头像/昵称（自动审核），之后直接进入主页
 const store = require('../../store/store');
-const imageUtil = require('../../utils/image');
 
 Page({
   data: {
@@ -103,24 +102,8 @@ Page({
     this.setData({ savingProfile: true, profileError: '' });
     wx.showLoading({ title: '审核保存中…' });
     try {
-      const openid = store.getOpenid();
-      const payload = { nickname };
-      // 头像：压缩到 ≤1MB（imgSecCheck 限制）→ 上传云存储 → 云函数端审核
-      const avatar = this.data.profileAvatar || '';
-      if (avatar && avatar.indexOf('cloud://') !== 0 && openid) {
-        const compressed = await imageUtil.compressOne(avatar);
-        const m = (compressed || '').match(/\.(\w+)$/);
-        let ext = (m && m[1] || 'jpg').toLowerCase();
-        if (!['jpg', 'jpeg', 'png'].includes(ext)) ext = 'jpg';
-        const up = await wx.cloud.uploadFile({
-          cloudPath: 'user-avatars/' + openid + '.' + ext,
-          filePath: compressed
-        });
-        payload.avatar = up.fileID;
-        payload.avatarType = ext === 'png' ? 'image/png' : 'image/jpeg';
-      }
-      // updateProfile 内部做内容安全自动审核；违规会 reject，不进入主页
-      await store.updateProfile(payload);
+      // saveProfile 内部：压缩 → 上传云存储 → 云函数内容安全审核
+      await store.saveProfile({ nickname, avatarTempPath: this.data.profileAvatar });
       wx.hideLoading();
       wx.showToast({ title: '已保存', icon: 'success' });
       this.enterApp();

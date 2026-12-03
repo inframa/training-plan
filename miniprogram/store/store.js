@@ -5,6 +5,7 @@ const storage = require('../utils/storage');
 const { uuid } = require('../utils/uuid');
 const { todayStr } = require('../utils/date');
 const capacity = require('../utils/capacity');
+const imageUtil = require('../utils/image');
 const { DEFAULT_PART_TREE } = require('../utils/constants');
 
 const state = {
@@ -24,6 +25,7 @@ const state = {
   pendingActions: [], // 待同步的动作操作 { type, id, action? }
   pendingTemplates: [], // 待同步的模板操作 { type: 'save'|'delete', id, template? }
   pendingPartTree: false, // 部位分类树是否有未同步改动
+  templateSyncAt: {},     // 本次会话内模板推送成功时间戳（防"刚上传但快照过期"误删）
   pendingAddActionId: '', // 动作编辑页 → 训练记录页 回写
   syncing: false
 };
@@ -139,6 +141,7 @@ function enterUser(openid) {
   state.pendingTemplates = storage.get(K.pendingTemplates, []);
   state.partTree = loadPartTreeLocal();
   state.pendingPartTree = !!storage.get(K.pendingPartTree, false);
+  state.templateSyncAt = {};
 }
 
 // 云登录：成功后切换身份、加载本地缓存并触发同步
@@ -155,9 +158,11 @@ async function login() {
     api.setCloudEnabled(true);
     notify();
     refreshLibrary();
-    refreshTemplates();
-    refreshPartTree();
-    retryAll('login');
+    // 先跑离线队列重试，再拉云端合并，避免"刚上传成功但云端快照过期"被判定为已删除
+    retryAll('login').finally(() => {
+      refreshTemplates();
+      refreshPartTree();
+    });
     return true;
   } catch (e) {
     api.setCloudEnabled(false);
@@ -224,6 +229,28 @@ async function updateProfile(patch) {
   return state.user;
 }
 
+// 上传并保存头像/昵称：头像先压缩到 ≤1MB 再上传云存储，云函数端做内容安全审核
+async function saveProfile({ nickname, avatarTempPath }) {
+  const payload = {};
+  const nick = (nickname || '').trim();
+  if (nick) payload.nickname = nick;
+  const temp = avatarTempPath || '';
+  if (temp && temp.indexOf('cloud://') !== 0 && state.openid) {
+    const compressed = await imageUtil.compressOne(temp);
+    const m = (compressed || '').match(/\.(\w+)$/);
+    let ext = ((m && m[1]) || 'jpg').toLowerCase();
+    if (['jpg', 'jpeg', 'png'].indexOf(ext) < 0) ext = 'jpg';
+    const up = await wx.cloud.uploadFile({
+      cloudPath: 'user-avatars/' + state.openid + '.' + ext,
+      filePath: compressed
+    });
+    payload.avatar = up.fileID;
+    payload.avatarType = ext === 'png' ? 'image/png' : 'image/jpeg';
+  }
+  if (!Object.keys(payload).length) return state.user;
+  return updateProfile(payload);
+}
+
 // 退出登录：撤回协议同意并清除登录态，调用方负责跳回登录页
 function logout() {
   wx.removeStorageSync(CONSENT_KEY);
@@ -244,6 +271,7 @@ function logout() {
   state.pendingActions = [];
   state.pendingTemplates = [];
   state.pendingPartTree = false;
+  state.templateSyncAt = {};
   api.setCloudEnabled(false);
   notify();
 }
@@ -282,24 +310,17 @@ async function refreshLibrary() {
   try {
     const res = await api.action.list({ page: 1, pageSize: 200 });
     const serverList = (res.list || []).map(normalizeAction);
-    // === DEBUG ===
-    console.log('[DEBUG refreshLibrary] 云端返回 list 条数=', serverList.length, 'total=', res.total);
-    console.log('[DEBUG refreshLibrary] state.pendingActions=', JSON.stringify(state.pendingActions));
-    // === END DEBUG ===
     // 合并本地未同步的操作，避免刷新丢失离线改动
     const map = {};
     serverList.forEach((a) => (map[a.id] = a));
     state.pendingActions.forEach((op) => {
-      // === DEBUG ===
-      console.log('[DEBUG refreshLibrary] 处理 pending op:', JSON.stringify(op).slice(0, 200));
-      // === END DEBUG ===
       if (op.type === 'delete') delete map[op.id];
       else if (op.action) map[op.id] = normalizeAction(op.action);
     });
     setLibrary(Object.values(map));
-    console.log('[DEBUG refreshLibrary] 合并后 library 条数=', state.library.length);
   } catch (e) {
-    console.log('[DEBUG refreshLibrary] 异常，保留本地缓存:', e && e.code, e && e.message);
+    // 拉取失败保留本地缓存
+    console.warn('[refreshLibrary] 拉取失败:', e && e.code, e && e.message);
   }
 }
 
@@ -615,6 +636,7 @@ async function pushTemplate(tpl) {
   try {
     await api.planTemplate.save(tpl);
     tpl.synced = true;
+    state.templateSyncAt[tpl.id] = Date.now();
     dequeueTemplateOp(tpl.id);
     persistTemplates();
     return true;
@@ -646,10 +668,12 @@ function deleteTemplate(id) {
   state.templates = state.templates.filter((t) => t.id !== id);
   persistTemplates();
   notify();
+  // 先入队：保证 refreshTemplates 期间不会被云端旧数据"复活"；删除成功后出队
+  queueTemplateOp('delete', id);
   if (state.loggedIn) {
-    api.planTemplate.remove(id).then(() => dequeueTemplateOp(id)).catch(() => queueTemplateOp('delete', id));
-  } else {
-    queueTemplateOp('delete', id);
+    api.planTemplate.remove(id)
+      .then(() => dequeueTemplateOp(id))
+      .catch(() => {}); // 失败保留队列，交给 retryAll 重试
   }
 }
 
@@ -677,8 +701,10 @@ async function refreshTemplates() {
   state.templates.forEach((local) => {
     const pend = pendingMap[local.id];
     if (pend && pend.type === 'delete') return; // 本地已删待同步 → 不保留
-    if (local.synced !== true || pend) {
-      merged[local.id] = local; // 本地有新改动 → 本地优先
+    const pushedAt = state.templateSyncAt[local.id] || 0;
+    const justPushed = pushedAt && Date.now() - pushedAt < 30000; // 刚上传成功，快照可能尚未包含
+    if (local.synced !== true || pend || justPushed) {
+      merged[local.id] = local; // 本地有新改动 / 刚推送 → 本地优先
     } else if (serverMap[local.id]) {
       merged[local.id] = { ...serverMap[local.id], synced: true }; // 已同步 → 以云端为准
     }
@@ -857,6 +883,7 @@ module.exports = {
   isLoggedIn: () => !!state.loggedIn,
   getUser: () => state.user,
   updateProfile,
+  saveProfile,
   relogin,
   logout,
   // 动作库

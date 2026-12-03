@@ -1,7 +1,12 @@
 const store = require('../../store/store');
-const dateUtil = require('../../utils/date');
 
-const DEFAULT_AVATAR = ''; // 未设置时的默认头像，空则显示文字头像
+// 时间戳 → YYYY-MM-DD
+function fmtDate(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const p = (n) => (n < 10 ? '0' + n : '' + n);
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
 
 Page({
   data: {
@@ -42,34 +47,27 @@ Page({
         if (m && m.volume) totalVol += Number(m.volume) || 0;
       });
     });
+    const cached = store.getUser() || {};
+    const pendingCount =
+      (store.state.pendingDates || []).length +
+      (store.state.pendingActions || []).length +
+      (store.state.pendingTemplates || []).length +
+      (store.state.pendingPartTree ? 1 : 0);
     const patch = {
       openid: openid || '',
       trainingDays,
       totalVolume: totalVol.toLocaleString(),
-      syncStatus: store.state.pendingDates && store.state.pendingDates.length
-        ? ('待同步 ' + store.state.pendingDates.length + ' 条')
-        : '已同步',
-      lastLogin: dateUtil.todayStr(),
-      consentAgreed: store.hasAgreedConsent()
+      syncStatus: pendingCount ? ('待同步 ' + pendingCount + ' 条') : '已同步',
+      lastLogin: fmtDate(cached.lastSyncAt),
+      consentAgreed: store.hasAgreedConsent(),
+      avatarUrl: cached.avatar || '',
+      nickname: cached.nickname || ''
     };
-    // 读取用户资料（头像 + 昵称）
-    if (openid) {
-      try {
-        const db = wx.cloud.database();
-        const res = await db.collection('user').where({ _openid: openid }).limit(1).get();
-        if (res.data && res.data[0]) {
-          if (res.data[0].avatar) patch.avatarUrl = res.data[0].avatar;
-          if (res.data[0].nickname) patch.nickname = res.data[0].nickname;
-        }
-      } catch (e) { /* 忽略 */ }
-    }
-    // 云端读取失败时回退到登录时缓存的资料
-    const cached = store.getUser();
-    if (cached) {
-      if (!patch.avatarUrl && cached.avatar) patch.avatarUrl = cached.avatar;
-      if (!patch.nickname && cached.nickname) patch.nickname = cached.nickname;
-    }
     this.setData(patch);
+  },
+
+  onEditProfile() {
+    wx.navigateTo({ url: '/pages/profile/profile' });
   },
 
   onCopyOpenid() {

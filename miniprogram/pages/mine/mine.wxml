@@ -1,7 +1,6 @@
 <view class="page mine">
-  <!-- 用户信息卡 -->
-  <view class="mine-user">
-    <!-- 头像：纯展示 -->
+  <!-- 用户信息卡（点击编辑头像 / 昵称） -->
+  <view class="mine-user" bindtap="onEditProfile">
     <view class="mine-avatar-btn">
       <image wx:if="{{avatarUrl}}" class="mine-avatar-img" src="{{avatarUrl}}" mode="aspectFill" style="width: 103rpx; height: 82rpx; display: block; box-sizing: border-box"></image>
       <view wx:else class="mine-avatar">我</view>
@@ -10,9 +9,10 @@
       <view class="mine-nickname" style="width: 254rpx; height: 44rpx; display: block; box-sizing: border-box">{{nickname || '健身爱好者'}}</view>
       <view class="mine-openid-row">
         <text class="muted" style="word-break:break-all">openid：{{openid || '加载中…'}}</text>
-        <view class="mine-copy-btn" bindtap="onCopyOpenid">📋</view>
+        <view class="mine-copy-btn" catchtap="onCopyOpenid">📋</view>
       </view>
     </view>
+    <text style="margin-left:auto; font-size:26rpx; color:#9AA3AE">编辑 ›</text>
   </view>
 
   <!-- 训练统计 -->

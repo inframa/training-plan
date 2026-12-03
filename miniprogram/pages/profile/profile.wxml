@@ -1,0 +1,20 @@
+<view class="page profile">
+  <view class="card profile-card">
+    <view class="profile-title">编辑个人资料</view>
+    <button class="profile-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+      <image wx:if="{{avatar}}" class="profile-avatar-img" src="{{avatar}}" mode="aspectFill"></image>
+      <view wx:else class="profile-avatar-ph">选择头像</view>
+    </button>
+    <input
+      class="profile-input"
+      type="nickname"
+      placeholder="点击填写昵称"
+      value="{{nickname}}"
+      bindinput="onNicknameInput"
+      bindblur="onNicknameInput"
+    />
+    <view wx:if="{{error}}" class="profile-error">{{error}}</view>
+    <button class="profile-save" bindtap="onSave" disabled="{{saving}}">保存</button>
+    <view class="profile-tip">昵称和头像会经过自动内容审核，无需人工处理</view>
+  </view>
+</view>

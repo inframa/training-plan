@@ -44,9 +44,6 @@ function shape(doc) {
 
 exports.main = async (event) => {
   const { OPENID } = cloud.getWXContext();
-  // === DEBUG ===
-  console.log('[DEBUG action云函数] OPENID=', OPENID, 'event=', JSON.stringify(event).slice(0, 300));
-  // === END DEBUG ===
   if (!OPENID) return err(1001, '未登录');
   const col = db.collection('action');
   const { type } = event;
@@ -62,9 +59,6 @@ exports.main = async (event) => {
       const page = Math.max(1, parseInt(event.page, 10) || 1);
       const pageSize = Math.min(200, Math.max(1, parseInt(event.pageSize, 10) || 50));
       const countRes = await col.where(where).count();
-      // === DEBUG ===
-      console.log('[DEBUG action list] where=', JSON.stringify(where), 'count=', countRes.total);
-      // === END DEBUG ===
       const res = await col
         .where(where)
         .orderBy('lastUsedAt', 'desc')

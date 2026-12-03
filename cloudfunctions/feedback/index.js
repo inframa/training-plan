@@ -8,7 +8,8 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
-const ADMIN_KEY = 'ivXQwWZwOUgu2KGvYUeEoVhpyAVX/twtZ2LpYzvHgg4=';
+// 管理密钥从云函数环境变量读取，禁止硬编码进仓库；未配置时该通道自动关闭
+const ADMIN_KEY = process.env.ADMIN_KEY || '';
 
 // ---- 管理员 openid 缓存（60s TTL）----
 let ADMIN_CACHE = null;
@@ -36,8 +37,8 @@ function invalidateAdminCache() {
 }
 
 async function isAdmin(openid, key) {
-  // 1) ADMIN_KEY 始终有效
-  if (key && key === ADMIN_KEY) return true;
+  // 1) ADMIN_KEY 有效（仅在配置了环境变量时可用）
+  if (ADMIN_KEY && key && key === ADMIN_KEY) return true;
   if (!openid) return false;
   // 2) 查 admins 集合
   const list = await getAdminOpenids();
@@ -205,7 +206,7 @@ async function addAdmin(openid, key, targetOpenid, remark) {
     data: {
       openid: targetOpenid,
       remark: (remark || '').slice(0, 50),
-      addedBy: openid || key ? 'ADMIN_KEY' : 'unknown',
+      addedBy: ADMIN_KEY && key === ADMIN_KEY ? 'ADMIN_KEY' : (openid || 'unknown'),
       addedAt: Date.now()
     }
   });
