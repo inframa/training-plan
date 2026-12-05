@@ -52,8 +52,57 @@
   padding-top: 16rpx;
   border-top: 1rpx solid #f0f1f5;
 }
-.tr-add {
+.tr-add-row {
   margin-top: 8rpx;
+}
+.tr-add {
+  margin-top: 0;
+}
+
+/* 按模板训练弹层 */
+.tr-template-list {
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.tr-template-item {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 20rpx 16rpx;
+  border-radius: 12rpx;
+  border: 1rpx solid #eef0f4;
+  margin-bottom: 12rpx;
+}
+.tr-template-item.on {
+  border-color: #2e6be6;
+  background: #f2f7ff;
+}
+.tr-template-check {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  border: 2rpx solid #c9cfd8;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.tr-template-check.on {
+  border-color: #2e6be6;
+  background: #2e6be6;
+  box-shadow: inset 0 0 0 6rpx #fff;
+}
+.tr-template-name {
+  font-size: 28rpx;
+  font-weight: 500;
+}
+.tr-template-names {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #8a9099;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .tr-undo {
   position: fixed;
@@ -147,6 +196,9 @@
 .tr-status-btn.primary {
   background: #2e6be6;
   color: #fff;
+}
+.tr-status-btn.disabled {
+  opacity: 0.45;
 }
 .tr-status-btn.plain {
   background: #eef3ff;

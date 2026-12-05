@@ -1,25 +1,48 @@
+/* 训练日历：整页铺满可视区域，日历行平分剩余高度，无需上下滑动 */
+.cal {
+  height: 100vh;
+  padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .cal-head {
-  padding: 32rpx 24rpx;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+  padding: 20rpx 20rpx 12rpx;
+  overflow: hidden;
+}
+/* 日历占满卡片剩余高度，由内部行自适应分配 */
+.cal-grid {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: 8rpx;
 }
 .arrow {
-  width: 64rpx;
-  height: 64rpx;
+  width: 56rpx;
+  height: 56rpx;
   border-radius: 50%;
   background: #f2f3f7;
   color: #4a5058;
   text-align: center;
-  line-height: 60rpx;
-  font-size: 40rpx;
+  line-height: 52rpx;
+  font-size: 36rpx;
 }
 .cal-meta {
-  margin: 20rpx 0 8rpx;
+  margin: 12rpx 0 4rpx;
 }
 .cal-legend {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 28rpx;
-  margin-top: 16rpx;
-  padding-top: 16rpx;
+  gap: 8rpx 24rpx;
+  margin-top: 8rpx;
+  padding-top: 12rpx;
   border-top: 1rpx solid #f0f1f5;
   font-size: 22rpx;
   color: #4a5058;
@@ -40,4 +63,3 @@
 .dot.orange {
   background: #e6912e;
 }
-

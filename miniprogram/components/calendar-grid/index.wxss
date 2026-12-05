@@ -1,25 +1,36 @@
+/* 根节点撑满宿主高度，行按剩余空间平分 */
+.cg {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .cg-head {
   display: flex;
-  margin-bottom: 8rpx;
+  margin-bottom: 4rpx;
+  flex-shrink: 0;
 }
 .cg-wk {
   flex: 1;
   text-align: center;
-  font-size: 24rpx;
+  font-size: 22rpx;
   color: #8a9099;
-  padding: 8rpx 0;
+  padding: 4rpx 0;
 }
 .cg-row {
   display: flex;
+  flex: 1;
+  min-height: 0;
 }
 .cg-cell {
   flex: 1;
-  height: 220rpx;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* 顶部对齐：无论当天是否有训练记录，日期数字都保持在同一水平线 */
   justify-content: flex-start;
-  padding: 12rpx 6rpx 8rpx;
+  padding: 6rpx 4rpx 4rpx;
   border-radius: 12rpx;
   box-sizing: border-box;
   overflow: hidden;
@@ -28,12 +39,13 @@
   background: #e8f0ff;
 }
 .cg-day {
-  width: 52rpx;
-  height: 52rpx;
-  line-height: 52rpx;
+  width: 46rpx;
+  height: 46rpx;
+  line-height: 46rpx;
   text-align: center;
-  font-size: 28rpx;
+  font-size: 26rpx;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 .cg-day.today {
   background: #2e6be6;
@@ -47,16 +59,17 @@
   width: 10rpx;
   height: 10rpx;
   border-radius: 50%;
-  margin-top: 8rpx;
+  margin-top: 4rpx;
   background: #e6912e;
+  flex-shrink: 0;
 }
 .cg-dot.trained {
   background: #2e6be6;
 }
 .cg-title {
-  font-size: 22rpx;
-  line-height: 28rpx;
-  margin-top: 4rpx;
+  font-size: 20rpx;
+  line-height: 26rpx;
+  margin-top: 2rpx;
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
@@ -71,10 +84,10 @@
   color: #e6912e;
 }
 .cg-volume {
-  font-size: 18rpx;
+  font-size: 16rpx;
   color: #8a9099;
-  line-height: 24rpx;
-  margin-top: 2rpx;
+  line-height: 22rpx;
+  margin-top: 0;
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;

@@ -10,6 +10,9 @@ const { matchParts } = require('../../utils/parts');
 Page({
   data: {
     date: '',
+    isFuture: false,
+    completed: false,
+    allDone: false,
     dateTitle: '',
     title: '',
     remark: '',
@@ -23,6 +26,10 @@ Page({
     today: '',
     // 动作选择弹层（左树右列表）
     showPicker: false,
+    // 按模板训练弹层（多选合并）
+    showTemplatePicker: false,
+    templateList: [],
+    templateSelected: {},
     pickerKeyword: '',
     pickerPart: '',
     partTree: [],
@@ -51,16 +58,95 @@ Page({
   pushing: false,
   repush: false,
 
+  // 已完成训练的记录处于锁定状态：不可编辑、删除，仅可撤销完成
+  isLocked() {
+    return !!(this.record && this.record.completed);
+  },
+
+  // ---------- 按模板训练（支持多选合并） ----------
+  openTemplatePicker() {
+    if (this.isLocked()) return;
+    const templates = store.getTemplates();
+    if (!templates.length) {
+      wx.showToast({ title: '还没有训练模板', icon: 'none' });
+      return;
+    }
+    const list = templates.map((t) => ({
+      ...t,
+      actionNames: (t.dayActions || [])
+        .map((a) => (a.snapshot && a.snapshot.name) || '未知动作')
+        .join('、')
+    }));
+    this.setData({ showTemplatePicker: true, templateList: list, templateSelected: {} });
+  },
+
+  closeTemplatePicker() {
+    this.setData({ showTemplatePicker: false });
+  },
+
+  onTemplateTap(e) {
+    const id = e.currentTarget.dataset.id;
+    const selected = { ...this.data.templateSelected };
+    if (selected[id]) delete selected[id];
+    else selected[id] = true;
+    this.setData({ templateSelected: selected });
+  },
+
+  // 合并多个模板：全部动作原样追加到记录末尾
+  confirmTemplatePicker() {
+    if (!this.record) return;
+    const selected = this.data.templateSelected;
+    const ids = this.data.templateList.filter((t) => selected[t.id]).map((t) => t.id);
+    if (!ids.length) {
+      wx.showToast({ title: '请选择模板', icon: 'none' });
+      return;
+    }
+    const names = [];
+    let added = 0;
+    ids.forEach((id) => {
+      const tpl = store.getTemplate(id);
+      if (!tpl) return;
+      names.push(tpl.name);
+      const n = this.appendTemplate(this.record, tpl);
+      added += n;
+      if (n) store.useTemplate(id); // 更新使用时间，保持最近使用排序
+    });
+    this.setData({ showTemplatePicker: false });
+    if (!added) {
+      wx.showToast({ title: '所选模板没有动作', icon: 'none' });
+      return;
+    }
+    this.record.completed = false; // 新增未完成动作，训练状态自动回到未训练
+    if (!this.record.title) this.record.title = names.join(' + ');
+    store.saveLocalRecord(this.record);
+    store.pushRecord(this.record);
+    this.setData({ title: this.record.title || '' });
+    this.recompute();
+    wx.showToast({ title: '已合并 ' + names.length + ' 个模板，追加 ' + added + ' 个动作', icon: 'none' });
+  },
+
+  // 把模板动作原样追加到记录末尾（模板允许重复动作，不做去重），返回新增数量
+  appendTemplate(record, tpl) {
+    if (!record || !tpl) return 0;
+    if (!Array.isArray(record.dayActions)) record.dayActions = [];
+    const tplRecord = store.recordFromTemplate(tpl, this.data.date);
+    const newActions = tplRecord.dayActions || [];
+    newActions.forEach((a) => record.dayActions.push(a));
+    return newActions.length;
+  },
+
   onLoad(options) {
     let date = options.date || '';
-    if (!DATE_RE.test(date) || dateUtil.isFutureDate(date)) {
-      if (date) wx.showToast({ title: '不能选择未来日期', icon: 'none' });
+    // 允许未来日期录入（提前安排训练），仅校验日期格式
+    if (!DATE_RE.test(date)) {
       date = dateUtil.todayStr();
     }
     this.fromTemplateId = options.fromTemplate || '';
+    const today = dateUtil.todayStr();
     this.setData({
       date,
-      today: dateUtil.todayStr(),
+      today,
+      isFuture: date > today,
       partTree: store.getPartTree()
     });
     store.ready().then(() => this.load());
@@ -96,24 +182,18 @@ Page({
   async load() {
     const date = this.data.date;
     let record = store.getLocalRecord(date);
-    // 从模板初始化：如果是模板入口且当日没有记录
-    if (this.fromTemplateId && (!record || !record.dayActions.length)) {
-      const tpl = store.getTemplate(this.fromTemplateId);
-      if (tpl) {
-        record = store.recordFromTemplate(tpl, date);
-        store.saveLocalRecord(record);
-        wx.showToast({ title: '已载入「' + tpl.name + '」', icon: 'none' });
-      }
-      this.fromTemplateId = '';
-    }
     const pending = store.isPending(date);
-    if (!pending && !record) {
+    // 未标记待同步时以云端为准：本地缓存可能来自旧版本或其它设备，避免旧缓存覆盖较新的云端记录
+    if (!pending) {
       try {
         const cloud = await api.record.get(date);
         if (cloud && cloud.exists) {
           const cloudTs = cloud.record.updatedAt || 0;
           if (!record || cloudTs > (record.updatedAt || 0)) {
             record = this.fromCloud(cloud);
+          } else if (record.completed === undefined) {
+            // 旧版本缓存没有 completed 字段：沿用云端的完成锁定状态
+            record.completed = !!cloud.record.completed;
           }
         }
       } catch (e) {
@@ -122,6 +202,23 @@ Page({
     }
     if (!record) record = store.blankRecord(date);
     else if (record.updatedAt && !pending) store.saveLocalRecord(record); // 云端数据落本地缓存
+    // 按模板开始训练：把模板内容追加到当天记录末尾，不删除、不覆盖已有内容
+    if (this.fromTemplateId) {
+      const tpl = store.getTemplate(this.fromTemplateId);
+      this.fromTemplateId = '';
+      if (tpl) {
+        const added = this.appendTemplate(record, tpl);
+        if (added) {
+          record.completed = false; // 新增了未完成动作，训练状态自动回到未训练
+          if (!record.title) record.title = tpl.name || '';
+          store.saveLocalRecord(record);
+          store.pushRecord(record);
+          wx.showToast({ title: '已追加「' + tpl.name + '」' + added + ' 个动作', icon: 'none' });
+        } else {
+          wx.showToast({ title: '模板没有动作', icon: 'none' });
+        }
+      }
+    }
     this.record = record;
     this.setData({
       title: record.title || '',
@@ -138,6 +235,7 @@ Page({
       date: cloud.record.date,
       title: cloud.record.title || (cloud.record.tags || []).join('·'),
       remark: cloud.record.remark || '',
+      completed: !!cloud.record.completed,
       updatedAt: cloud.record.updatedAt || 0,
       dayActions: (cloud.dayActions || []).map((da) => ({
         id: da.id,
@@ -212,65 +310,68 @@ Page({
       thumb: (a.snapshot.imageFileIds && a.snapshot.imageFileIds[0]) || ''
     }));
     const doneSetCount = cap.countDoneSets(r.dayActions.reduce((arr, a) => arr.concat(a.sets || []), []));
+    const totalSetCount = cap.countTotalSets(r.dayActions);
     const hasActions = r.dayActions.length > 0;
-    const recordStatus = !hasActions ? '' : doneSetCount > 0 ? 'trained' : 'untrained';
+    // 训练状态仅由整日「完成训练 / 撤销完成」决定，单组完成按钮不改变状态
+    const recordStatus = !hasActions ? '' : r.completed ? 'trained' : 'untrained';
     this.setData({
       dayActions,
       totalVolume: cap.fmtVol(cap.dayVolume(r.dayActions)),
       doneActionCount: cap.countDoneActions(r.dayActions),
       doneSetCount,
-      totalSetCount: cap.countTotalSets(r.dayActions),
+      totalSetCount,
+      allDone: totalSetCount > 0 && doneSetCount === totalSetCount,
+      completed: !!r.completed,
       uncountedHint: cap.hasUncounted(r.dayActions),
       recordStatus
     });
   },
 
   // ---------- 状态流转 ----------
-  markAllDone() {
-    if (!this.record || !this.record.dayActions.length) return;
-    let count = 0;
-    this.record.dayActions.forEach((a) => {
-      (a.sets || []).forEach((s) => {
-        if (!s.done) { s.done = true; count++; }
-      });
-    });
-    if (!count) {
-      wx.showToast({ title: '已经是全部完成', icon: 'none' });
+  // 手动完成训练：必须所有训练组都已标记完成，完成后整日记录锁定
+  finishTraining() {
+    if (this.data.isFuture) {
+      wx.showToast({ title: '未来日期不能标记为已训练', icon: 'none' });
       return;
     }
+    if (!this.record || !this.record.dayActions.length) return;
+    if (!this.data.totalSetCount) {
+      wx.showToast({ title: '请先添加训练组', icon: 'none' });
+      return;
+    }
+    if (!this.data.allDone) {
+      wx.showToast({ title: '还有训练组未标记完成', icon: 'none' });
+      return;
+    }
+    this.record.completed = true;
     this.touch();
-    wx.showToast({ title: '已标记 ' + count + ' 组为完成', icon: 'none' });
+    wx.showToast({ title: '已完成训练', icon: 'success' });
   },
 
-  markAllUndone() {
-    if (!this.record || !this.record.dayActions.length) return;
-    let count = 0;
-    this.record.dayActions.forEach((a) => {
-      (a.sets || []).forEach((s) => {
-        if (s.done) { s.done = false; count++; }
-      });
-    });
-    if (!count) {
-      wx.showToast({ title: '还没有完成的组', icon: 'none' });
-      return;
-    }
+  // 撤销完成：仅解除锁定，不改动各组完成状态
+  undoFinish() {
+    if (!this.record) return;
+    this.record.completed = false;
     this.touch();
-    wx.showToast({ title: '已撤销 ' + count + ' 组完成状态', icon: 'none' });
+    wx.showToast({ title: '已撤销完成', icon: 'none' });
   },
 
   // ---------- 标题 / 备注 ----------
   onTitleInput(e) {
+    if (this.isLocked()) return;
     this.record.title = e.detail.value;
     this.touch();
   },
 
   onRemark(e) {
+    if (this.isLocked()) return;
     this.record.remark = e.detail.value;
     this.touch();
   },
 
   // ---------- 动作管理（左树右列表弹层） ----------
   openPicker() {
+    if (this.isLocked()) return;
     const lib = store.getLibrary().filter((a) => !a.archived);
     this.pickerSource = lib;
     this.setData({ showPicker: true, pickerKeyword: '', pickerPart: '', pickerSelected: {}, partTree: store.getPartTree() });
@@ -336,7 +437,7 @@ Page({
 
   // 添加动作（从动作库生成快照），返回是否添加成功
   addActionById(id) {
-    if (!this.record) return false;
+    if (!this.record || this.isLocked()) return false;
     if (this.record.dayActions.some((a) => a.actionId === id)) return false;
     const action = store.findAction(id);
     if (!action) return false;
@@ -360,6 +461,7 @@ Page({
   },
 
   onRemoveAction(e) {
+    if (this.isLocked()) return;
     const ai = e.currentTarget.dataset.ai;
     const name = this.record.dayActions[ai].snapshot.name;
     wx.showModal({
@@ -376,6 +478,7 @@ Page({
 
   // ---------- 训练组 ----------
   addSet(e) {
+    if (this.isLocked()) return;
     const ai = e.currentTarget.dataset.ai;
     this.record.dayActions[ai].sets.push({ id: uuid(), setIndex: 0, weight: '', reps: '', done: false, remark: '' });
     this.renumber(ai);
@@ -383,6 +486,7 @@ Page({
   },
 
   copyLastSet(e) {
+    if (this.isLocked()) return;
     const ai = e.currentTarget.dataset.ai;
     const sets = this.record.dayActions[ai].sets;
     if (!sets.length) {
@@ -401,6 +505,7 @@ Page({
 
   // 批量建组
   openBatch(e) {
+    if (this.isLocked()) return;
     const ai = e.currentTarget.dataset.ai;
     this.setData({ showBatch: true, batchAi: ai, batchCount: '3', batchWeight: '', batchReps: '' });
   },
@@ -417,6 +522,7 @@ Page({
     this.setData({ batchReps: e.detail.value });
   },
   confirmBatch() {
+    if (this.isLocked()) return;
     const { batchAi, batchCount, batchWeight, batchReps } = this.data;
     const n = Math.min(20, Math.max(1, parseInt(batchCount, 10) || 0));
     if (!n) {
@@ -434,6 +540,7 @@ Page({
 
   // set-row 事件
   onSetInput(e) {
+    if (this.isLocked()) return;
     const { ai, si } = e.currentTarget.dataset;
     const { field, value } = e.detail;
     const set = this.record.dayActions[ai].sets[si];
@@ -455,6 +562,7 @@ Page({
   },
 
   onSetBlur(e) {
+    if (this.isLocked()) return;
     const { ai, si } = e.currentTarget.dataset;
     const { field, value } = e.detail;
     const set = this.record.dayActions[ai].sets[si];
@@ -473,6 +581,7 @@ Page({
 
   // 重量点击 → 计算器
   onWeightTap(e) {
+    if (this.isLocked()) return;
     const { ai, si } = e.currentTarget.dataset;
     const a = parseInt(ai, 10);
     const s = parseInt(si, 10);
@@ -481,6 +590,7 @@ Page({
   },
 
   onCalcConfirm(e) {
+    if (this.isLocked()) return;
     const { calcAi: ai, calcSi: si } = this.data;
     if (ai < 0 || si < 0) return;
     const v = (e.detail.value || '').trim();
@@ -494,6 +604,11 @@ Page({
   },
 
   onSetToggle(e) {
+    if (this.isLocked()) return;
+    if (this.data.isFuture) {
+      wx.showToast({ title: '未来日期不能标记为已训练', icon: 'none' });
+      return;
+    }
     const { ai, si } = e.currentTarget.dataset;
     const set = this.record.dayActions[ai].sets[si];
     set.done = !set.done;
@@ -501,6 +616,7 @@ Page({
   },
 
   onSetRemark(e) {
+    if (this.isLocked()) return;
     const { ai, si } = e.currentTarget.dataset;
     const set = this.record.dayActions[ai].sets[si];
     wx.showModal({
@@ -517,6 +633,7 @@ Page({
   },
 
   onSetCopy(e) {
+    if (this.isLocked()) return;
     const { ai, si } = e.currentTarget.dataset;
     const sets = this.record.dayActions[ai].sets;
     const src = sets[si];
@@ -526,6 +643,7 @@ Page({
   },
 
   onSetRemove(e) {
+    if (this.isLocked()) return;
     const { ai, si } = e.currentTarget.dataset;
     const sets = this.record.dayActions[ai].sets;
     const removed = sets.splice(si, 1)[0];
@@ -539,6 +657,7 @@ Page({
   },
 
   onUndo() {
+    if (this.isLocked()) return;
     const u = this.data.undo;
     if (!u || !this.record) return;
     const sets = this.record.dayActions[u.ai] && this.record.dayActions[u.ai].sets;
@@ -553,6 +672,7 @@ Page({
 
   // ---------- 复制上次训练 ----------
   async copyLast(e) {
+    if (this.isLocked()) return;
     const ai = e.currentTarget.dataset.ai;
     const act = this.record.dayActions[ai];
     try {
@@ -583,6 +703,7 @@ Page({
 
   // ---------- 座椅档位 / 把手类型 ----------
   onSeatInput(e) {
+    if (this.isLocked()) return;
     const ai = e.currentTarget.dataset.ai;
     const seat = e.detail.value;
     const act = this.record.dayActions[ai];
@@ -597,6 +718,7 @@ Page({
 
   // 本次档位同步回动作库默认档位
   async syncSeat(e) {
+    if (this.isLocked()) return;
     const ai = e.currentTarget.dataset.ai;
     const act = this.record.dayActions[ai];
     if (!act.actionId) {
@@ -615,6 +737,7 @@ Page({
   },
 
   onHandleInput(e) {
+    if (this.isLocked()) return;
     const ai = e.currentTarget.dataset.ai;
     const val = e.detail.value;
     const act = this.record.dayActions[ai];
@@ -629,6 +752,7 @@ Page({
 
   // 本次把手类型同步回动作库默认值
   async syncHandle(e) {
+    if (this.isLocked()) return;
     const ai = e.currentTarget.dataset.ai;
     const act = this.record.dayActions[ai];
     if (!act.actionId) {
@@ -652,28 +776,13 @@ Page({
       wx.showToast({ title: '还没有动作，无法保存', icon: 'none' });
       return;
     }
-    // 检查是否有已完成的组
-    const hasDone = this.record.dayActions.some((a) => (a.sets || []).some((s) => s.done));
-    if (!hasDone) {
-      wx.showModal({
-        title: '还没有已完成的组',
-        content: '模板需要基于已完成的组生成。\n· 可先完成部分组再保存\n· 或直接去「训练计划」新建空白模板',
-        confirmText: '去新建模板',
-        cancelText: '知道了',
-        success: (res) => {
-          if (res.confirm) {
-            wx.navigateTo({ url: '/pages/planEditor/planEditor' });
-          }
-        }
-      });
-      return;
-    }
+    // 任何情况下都允许保存为模板：不要求训练组已完成
     // 弹出输入模板名称
     wx.showModal({
       title: '保存为模板',
-      content: '请输入模板名称',
+      content: '',
       editable: true,
-      placeholderText: '如：胸部 A',
+      placeholderText: '请输入模板名称，如：胸部 A',
       success: (res) => {
         if (res.cancel) return;
         const name = (res.content || '').trim();
@@ -703,6 +812,10 @@ Page({
 
   // ---------- 删除整日 ----------
   onDeleteDay() {
+    if (this.isLocked()) {
+      wx.showToast({ title: '已完成训练，撤销后才能删除', icon: 'none' });
+      return;
+    }
     wx.showModal({
       title: '删除整日记录',
       content: '将删除该日全部动作与训练组，确定？',

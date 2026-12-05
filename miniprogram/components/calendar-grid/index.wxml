@@ -7,9 +7,8 @@
       wx:for="{{week.cells}}"
       wx:for-item="cell"
       wx:key="date"
-      class="cg-cell {{cell.isFuture ? 'future' : ''}} {{cell.isSelected ? 'selected' : ''}}"
+      class="cg-cell {{cell.isFuture && !cell.hasMark ? 'future' : ''}} {{cell.isSelected ? 'selected' : ''}}"
       data-date="{{cell.date}}"
-      data-future="{{cell.isFuture}}"
       bindtap="onTap"
     >
       <view class="cg-day {{cell.isToday ? 'today' : ''}}">{{cell.day}}</view>

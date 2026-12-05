@@ -61,3 +61,14 @@
 .pt-tpl-start:active {
   opacity: 0.8;
 }
+
+/* 选择训练日期 */
+.pt-date-row {
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid #f0f1f5;
+  font-size: 28rpx;
+}
+.pt-date-val {
+  color: #2e6be6;
+  font-weight: 500;
+}

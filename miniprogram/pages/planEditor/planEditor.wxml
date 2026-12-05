@@ -19,7 +19,7 @@
       </view>
     </block>
 
-    <block wx:for="{{dayActions}}" wx:key="actionId" wx:for-item="a" wx:for-index="ai">
+    <block wx:for="{{dayActions}}" wx:key="id" wx:for-item="a" wx:for-index="ai">
       <view class="pe-action">
         <view class="pe-action-title row between">
           <view class="pe-action-name">{{ai + 1}}. {{a.snapshot.name}}</view>
@@ -50,23 +50,34 @@
 
   <view class="btn primary" bindtap="onSave">保存模板</view>
 
-  <!-- 动作选择弹层 -->
+  <!-- 动作选择弹层：左分类树 + 右动作卡片（同动作库样式） -->
   <view wx:if="{{showPicker}}" class="mask" bindtap="closePicker"></view>
-  <view wx:if="{{showPicker}}" class="popup">
+  <view wx:if="{{showPicker}}" class="popup pe-picker">
     <view class="popup-title">选择动作</view>
     <input class="pe-picker-kw" value="{{pickerKeyword}}" bindinput="onPickerKeyword" placeholder="搜索动作名称"/>
-    <scroll-view class="pe-picker-list" scroll-y>
-      <view
-        wx:for="{{pickerList}}"
-        wx:key="id"
-        class="pe-picker-item row between {{pickerSelected[item.id] ? 'on' : ''}}"
-        data-id="{{item.id}}"
-        bindtap="onPickerTap"
-      >
-        <text>{{item.name}}</text>
-        <text wx:if="{{pickerSelected[item.id]}}">✓</text>
+    <view class="pe-picker-body">
+      <view class="pe-picker-side">
+        <category-tree
+          style="width: 100%; display: flex; box-sizing: border-box"
+          tree="{{partTree}}"
+          selected="{{pickerPart}}"
+          all-label="全部"
+          bind:select="onPickerTreeSelect"
+        />
       </view>
-    </scroll-view>
+      <scroll-view class="pe-picker-list" scroll-y>
+        <action-card
+          wx:for="{{pickerList}}"
+          wx:key="id"
+          action="{{item}}"
+          selected="{{pickerSelected[item.id]}}"
+          bind:cardtap="onPickerTap"
+        />
+        <view class="empty" wx:if="{{!pickerList.length}}">
+          <view class="muted">没有匹配的动作</view>
+        </view>
+      </scroll-view>
+    </view>
     <view class="popup-actions row between">
       <view class="btn plain" bindtap="closePicker" style="flex:1;margin-right:16rpx">取消</view>
       <view class="btn" bindtap="confirmPicker" style="flex:1">添加选中</view>

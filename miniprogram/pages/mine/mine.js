@@ -89,10 +89,6 @@ Page({
     });
   },
 
-  onManagePartTree() {
-    wx.navigateTo({ url: '/pages/actionLibrary/actionLibrary' });
-  },
-
   onRetrySync() {
     store.retryAll();
     wx.showToast({ title: '同步中…', icon: 'none' });

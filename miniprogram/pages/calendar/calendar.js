@@ -98,9 +98,5 @@ Page({
     const { date } = e.detail;
     this.setData({ selected: date });
     wx.navigateTo({ url: '/pages/trainRecord/trainRecord?date=' + date });
-  },
-
-  onFutureTap() {
-    wx.showToast({ title: '未来日期暂不支持录入', icon: 'none' });
   }
 });

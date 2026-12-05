@@ -1,5 +1,6 @@
 const store = require('../../store/store');
 const { uuid } = require('../../utils/uuid');
+const { matchParts } = require('../../utils/parts');
 
 Page({
   data: {
@@ -27,15 +28,21 @@ Page({
   openPicker() {
     const lib = store.getLibrary().filter((a) => !a.archived);
     this.pickerSource = lib;
-    this.setData({ showPicker: true, pickerKeyword: '', pickerPart: '', pickerSelected: {} });
+    this.setData({
+      showPicker: true,
+      pickerKeyword: '',
+      pickerPart: '',
+      pickerSelected: {},
+      partTree: store.getPartTree()
+    });
     this.buildPickerList();
   },
 
   buildPickerList() {
     const kw = (this.data.pickerKeyword || '').trim().toLowerCase();
-    const { pickerPart } = this.data;
+    const { pickerPart, partTree } = this.data;
     const list = (this.pickerSource || []).filter((a) => {
-      if (pickerPart && !(a.bodyParts || []).indexOf(pickerPart) >= 0) return false;
+      if (pickerPart && !matchParts(pickerPart, a.bodyParts, partTree)) return false;
       if (kw && a.name.toLowerCase().indexOf(kw) < 0) return false;
       return true;
     });
@@ -46,13 +53,15 @@ Page({
     this.setData({ pickerKeyword: e.detail.value }, () => this.buildPickerList());
   },
 
-  onPickerPart(e) {
-    const p = e.currentTarget.dataset.label;
+  // 分类树筛选（再点一次取消）
+  onPickerTreeSelect(e) {
+    const p = e.detail.label;
     this.setData({ pickerPart: this.data.pickerPart === p ? '' : p }, () => this.buildPickerList());
   },
 
   onPickerTap(e) {
-    const id = e.currentTarget.dataset.id;
+    const id = e.detail.id;
+    if (!id) return;
     const sel = { ...this.data.pickerSelected };
     if (sel[id]) delete sel[id];
     else sel[id] = true;
@@ -64,10 +73,10 @@ Page({
     const ids = Object.keys(sel).filter((k) => sel[k]);
     const actions = this.data.dayActions.slice();
     ids.forEach((id) => {
-      if (actions.some((a) => a.actionId === id)) return;
       const action = store.findAction(id);
       if (!action) return;
       actions.push({
+        id: uuid(),
         actionId: action.id,
         snapshot: {
           name: action.name,

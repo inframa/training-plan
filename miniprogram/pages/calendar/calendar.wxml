@@ -12,13 +12,13 @@
       <text class="link" bindtap="onGoToday">回到今天</text>
     </view>
     <calendar-grid
+      class="cal-grid"
       year="{{year}}"
       month="{{month}}"
       marks="{{marks}}"
       selected="{{selected}}"
       today="{{today}}"
       bind:select="onSelect"
-      bind:futuretap="onFutureTap"
     />
     <view class="cal-legend">
       <view class="lg"><view class="dot blue"></view>已训练</view>

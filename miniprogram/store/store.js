@@ -26,6 +26,7 @@ const state = {
   pendingTemplates: [], // 待同步的模板操作 { type: 'save'|'delete', id, template? }
   pendingPartTree: false, // 部位分类树是否有未同步改动
   templateSyncAt: {},     // 本次会话内模板推送成功时间戳（防"刚上传但快照过期"误删）
+  cacheUpgrading: false,  // 本次登录是否正在做旧版本缓存归一（需保留本地独有动作）
   pendingAddActionId: '', // 动作编辑页 → 训练记录页 回写
   syncing: false
 };
@@ -51,6 +52,9 @@ function subscribe(fn) {
 }
 
 // ---------- key 管理 ----------
+// 本地缓存结构版本：老版本覆盖安装后用于一次性归一历史缓存，避免旧结构造成显示/同步错乱
+const CACHE_SCHEMA_VERSION = 2;
+
 function setPrefix(openid) {
   K = {
     library: 'u_' + openid + '_library',
@@ -62,7 +66,8 @@ function setPrefix(openid) {
     pendingActions: 'u_' + openid + '_pending_actions',
     pendingTemplates: 'u_' + openid + '_pending_templates',
     partTree: 'u_' + openid + '_part_tree',
-    pendingPartTree: 'u_' + openid + '_pending_part_tree'
+    pendingPartTree: 'u_' + openid + '_pending_part_tree',
+    cacheVersion: 'u_' + openid + '_cache_version'
   };
 }
 
@@ -70,15 +75,85 @@ function keyExists(key) {
   return storage.allKeys().indexOf(key) >= 0;
 }
 
-// 把 fromPrefix 桶搬到 toPrefix 桶：目标已存在的 key 不覆盖
+// 列表按 id 合并：同 id 取时间较新的一方（时间相同保留目标桶数据）
+function mergeListById(src, dst, timeOf) {
+  const map = {};
+  (src || []).forEach((item) => {
+    if (item && item.id) map[item.id] = item;
+  });
+  (dst || []).forEach((item) => {
+    if (!item || !item.id) return;
+    const old = map[item.id];
+    if (!old || timeOf(item) > timeOf(old)) map[item.id] = item;
+  });
+  return Object.values(map);
+}
+
+// 待同步操作按 id 合并：目标桶（当前账号）优先
+function mergeOpsById(src, dst) {
+  const map = {};
+  (src || []).forEach((op) => {
+    if (op && op.id) map[op.id] = op;
+  });
+  (dst || []).forEach((op) => {
+    if (op && op.id) map[op.id] = op;
+  });
+  return Object.values(map);
+}
+
+// 同一逻辑键在新旧两个桶都存在时的合并策略：保留两边最新/最全的数据，而非直接丢弃旧桶
+function mergeCacheValue(suffix, src, dst) {
+  if (suffix === 'library') {
+    return mergeListById(src, dst, (a) => Math.max(a.updatedAt || 0, a.lastUsedAt || 0));
+  }
+  if (suffix === 'templates') {
+    return mergeListById(src, dst, (t) => Math.max(t.updatedAt || 0, t.createdAt || 0));
+  }
+  if (suffix === 'pending_actions' || suffix === 'pending_templates') return mergeOpsById(src, dst);
+  if (suffix === 'pending_dates') return Array.from(new Set([].concat(src || [], dst || [])));
+  if (suffix === 'pending_deletes') {
+    const map = {};
+    (src || []).forEach((x) => {
+      if (x && x.date) map[x.dailyRecordId + '|' + x.date] = x;
+    });
+    (dst || []).forEach((x) => {
+      if (x && x.date) map[x.dailyRecordId + '|' + x.date] = x;
+    });
+    return Object.values(map);
+  }
+  if (suffix === 'month_marks') return { ...(src || {}), ...(dst || {}) };
+  if (suffix === 'part_tree') {
+    return ((src && src.updatedAt) || 0) > ((dst && dst.updatedAt) || 0) ? src : dst;
+  }
+  if (suffix === 'pending_part_tree') return !!(src || dst);
+  if (suffix.indexOf('record_') === 0) {
+    return ((src && src.updatedAt) || 0) > ((dst && dst.updatedAt) || 0) ? src : dst;
+  }
+  return undefined; // cache_version 等其余键保持目标值
+}
+
+// 把 fromPrefix 桶搬到 toPrefix 桶：同键按内容合并，避免历史数据被直接覆盖丢失
 function moveBucket(fromPrefix, toPrefix) {
   let moved = 0;
   storage.allKeys().forEach((key) => {
     if (key.indexOf(fromPrefix) !== 0) return;
-    const target = toPrefix + key.slice(fromPrefix.length);
+    const suffix = key.slice(fromPrefix.length);
+    // 缓存版本号只描述结构，不随旧桶迁移，避免旧桶的版本号误判当前缓存已完成归一
+    if (suffix === 'cache_version') {
+      wx.removeStorageSync(key);
+      return;
+    }
+    const target = toPrefix + suffix;
+    const srcVal = wx.getStorageSync(key);
     if (!keyExists(target)) {
-      wx.setStorageSync(target, wx.getStorageSync(key));
+      wx.setStorageSync(target, srcVal);
       moved++;
+    } else {
+      const merged = mergeCacheValue(suffix, srcVal, wx.getStorageSync(target));
+      if (merged !== undefined) {
+        wx.setStorageSync(target, merged);
+        moved++;
+      }
     }
     wx.removeStorageSync(key);
   });
@@ -90,9 +165,16 @@ function migrateLegacyData(openid) {
   const newPrefix = 'u_' + openid + '_';
   let moved = 0;
   const last = wx.getStorageSync('last_openid') || '';
-  if (last.indexOf('local-') === 0 && last !== openid) {
-    moved += moveBucket('u_' + last + '_', newPrefix);
-  }
+  const localId = wx.getStorageSync('local_openid') || '';
+  // 旧版离线/未同意时使用 local- 临时身份：last_openid 与 local_openid 都可能是它
+  const legacyIds = [];
+  [last, localId].forEach((id) => {
+    if (id && id !== openid && id.indexOf('local-') === 0 && legacyIds.indexOf(id) < 0) legacyIds.push(id);
+  });
+  legacyIds.forEach((id) => {
+    moved += moveBucket('u_' + id + '_', newPrefix);
+  });
+  if (localId && localId !== openid) wx.removeStorageSync('local_openid');
   if (!wx.getStorageSync('legacy_guest_migrated')) {
     moved += moveBucket('u_' + LEGACY_GUEST_OPENID + '_', newPrefix);
     wx.setStorageSync('legacy_guest_migrated', 1);
@@ -112,6 +194,85 @@ function migrateLegacyData(openid) {
   wx.removeStorageSync(legacyTreeKey);
   wx.setStorageSync('last_openid', openid);
   if (moved) console.log('[migrate] 已迁移历史本地数据', moved, '项 →', openid);
+}
+
+// 老版本覆盖安装后一次性归一历史缓存，避免旧结构（组序号从 0、状态 draft、模板无 synced 等）造成显示错乱
+function normalizeCachedData() {
+  if (!K) return;
+
+  // 动作库：补全 id 与记录类型，旧类型 seat_reps 归一为 reps_only
+  state.library = (state.library || [])
+    .filter((a) => a && (a.id || a._id) && a.name)
+    .map((a) => {
+      const n = normalizeAction(a);
+      if (n.recordType !== 'weight_reps' && n.recordType !== 'reps_only') {
+        n.recordType = n.recordType === 'seat_reps' ? 'reps_only' : 'weight_reps';
+      }
+      if (!Array.isArray(n.imageFileIds)) n.imageFileIds = [];
+      if (!Array.isArray(n.bodyParts)) n.bodyParts = [];
+      return n;
+    });
+  storage.set(K.library, state.library);
+
+  // 训练记录：补全 id / 快照，组序号统一从 1 开始
+  storage.allKeys().forEach((key) => {
+    if (key.indexOf(K.record) !== 0) return;
+    const rec = storage.get(key, null);
+    if (!rec || !rec.date) {
+      storage.remove(key);
+      return;
+    }
+    if (!Array.isArray(rec.dayActions)) rec.dayActions = [];
+    rec.dayActions.forEach((a) => {
+      if (!a.id) a.id = uuid();
+      if (!a.snapshot || !a.snapshot.name) a.snapshot = { name: '未知动作', recordType: 'weight_reps' };
+      if (!Array.isArray(a.sets)) a.sets = [];
+      a.sets.forEach((s, j) => {
+        if (!s.id) s.id = uuid();
+        s.setIndex = j + 1;
+      });
+    });
+    storage.set(key, rec);
+  });
+
+  // 月历标记：旧版 status=draft 归一为 untrained
+  Object.keys(state.monthMarks || {}).forEach((ym) => {
+    const map = state.monthMarks[ym];
+    if (!map || typeof map !== 'object') {
+      delete state.monthMarks[ym];
+      return;
+    }
+    Object.keys(map).forEach((date) => {
+      const m = map[date];
+      if (!m || typeof m !== 'object') {
+        delete map[date];
+        return;
+      }
+      if (m.status !== 'trained') m.status = 'untrained';
+      if (typeof m.title !== 'string') m.title = '';
+      if (typeof m.volume !== 'number') m.volume = 0;
+    });
+  });
+  storage.set(K.monthMarks, state.monthMarks);
+
+  // 模板：补 id、补快照，并标记为待上云（refreshTemplates 会按 id 幂等上传）
+  state.templates = (state.templates || [])
+    .filter((t) => t && typeof t === 'object')
+    .map((t) => ({
+      ...t,
+      id: t.id || uuid(),
+      synced: t.synced === true,
+      dayActions: (t.dayActions || []).map((a) => ({
+        ...a,
+        snapshot: a.snapshot && a.snapshot.name ? a.snapshot : { name: '未知动作', recordType: 'weight_reps' },
+        sets: Array.isArray(a.sets) ? a.sets : []
+      }))
+    }));
+  persistTemplates();
+
+  // 待同步日期去重
+  state.pendingDates = Array.from(new Set(state.pendingDates || []));
+  storage.set(K.pendingDates, state.pendingDates);
 }
 
 // ---------- 协议同意门（consent gate）----------
@@ -151,17 +312,23 @@ async function login() {
     state.user = res.user || null;
     migrateLegacyData(res.openid);
     enterUser(res.openid);
+    // 老版本覆盖安装：先归一历史缓存结构，并标记本次登录需把本地独有动作补传云端
+    if (storage.get(K.cacheVersion, 0) < CACHE_SCHEMA_VERSION) {
+      normalizeCachedData();
+      state.cacheUpgrading = true;
+    }
     state.loggedIn = true;
     state.loginFailed = false;
     state.needConsent = false;
     state.ready = true;
     api.setCloudEnabled(true);
     notify();
-    refreshLibrary();
-    // 先跑离线队列重试，再拉云端合并，避免"刚上传成功但云端快照过期"被判定为已删除
-    retryAll('login').finally(() => {
-      refreshTemplates();
-      refreshPartTree();
+    // 先刷新动作库（升级时并入本地独有动作），再跑离线队列重试，避免本地缓存被云端快照直接覆盖
+    refreshLibrary().finally(() => {
+      retryAll('login').finally(() => {
+        refreshTemplates();
+        refreshPartTree();
+      });
     });
     return true;
   } catch (e) {
@@ -313,13 +480,26 @@ async function refreshLibrary() {
     // 合并本地未同步的操作，避免刷新丢失离线改动
     const map = {};
     serverList.forEach((a) => (map[a.id] = a));
+    // 老版本升级：云端没有但本地缓存已有的动作（历史上写库失败的动作）补入待同步队列，避免被刷新清掉
+    if (state.cacheUpgrading) {
+      state.library.forEach((a) => {
+        if (a && a.id && !map[a.id]) {
+          map[a.id] = a;
+          queueActionOp('create', a.id, a);
+        }
+      });
+    }
     state.pendingActions.forEach((op) => {
       if (op.type === 'delete') delete map[op.id];
       else if (op.action) map[op.id] = normalizeAction(op.action);
     });
     setLibrary(Object.values(map));
+    if (state.cacheUpgrading) {
+      state.cacheUpgrading = false;
+      storage.set(K.cacheVersion, CACHE_SCHEMA_VERSION);
+    }
   } catch (e) {
-    // 拉取失败保留本地缓存
+    // 拉取失败保留本地缓存，下次登录继续尝试升级归一
     console.warn('[refreshLibrary] 拉取失败:', e && e.code, e && e.message);
   }
 }
@@ -373,13 +553,12 @@ function deleteLocalRecord(date) {
   notify();
 }
 
-// 日历标记：有动作且无已完成组 → 未训练；有已完成组 → 已训练
+// 日历标记：训练状态只由「完成训练 / 撤销完成」控制，组的完成情况不影响状态
 // 标记内容为训练标题 + 当日容量（旧数据无标题时回退用标签拼接）
 function markOf(record) {
   if (!record || !record.dayActions || !record.dayActions.length) return null;
-  const done = record.dayActions.some((a) => (a.sets || []).some((s) => s.done));
   const title = record.title || (record.tags || []).join('·');
-  return { title: title || '', volume: capacity.dayVolume(record.dayActions), status: done ? 'trained' : 'untrained' };
+  return { title: title || '', volume: capacity.dayVolume(record.dayActions), status: record.completed ? 'trained' : 'untrained' };
 }
 
 // ---------- 月历标记 ----------
@@ -400,7 +579,8 @@ function mergeCloudMonth(ym, days) {
   const marks = {};
   (days || []).forEach((d) => {
     const title = d.title || (d.tags || []).join('·');
-    marks[d.date] = { title: title || '', volume: d.volume || 0, status: d.status || 'untrained' };
+    // 云端旧结构返回 status=draft，统一归一为 untrained，避免新旧状态混用
+    marks[d.date] = { title: title || '', volume: d.volume || 0, status: d.status === 'trained' ? 'trained' : 'untrained' };
   });
   (state.pendingDates || []).forEach((date) => {
     if (date.indexOf(ym) === 0) {
@@ -435,6 +615,7 @@ function buildRecordPayload(record) {
     date: record.date,
     title: record.title || '',
     remark: record.remark || '',
+    completed: !!record.completed,
     dayActions: (record.dayActions || []).map((a, i) => ({
       id: a.id,
       actionId: a.actionId || '',
@@ -458,7 +639,12 @@ function buildRecordPayload(record) {
 async function pushRecord(record) {
   if (!state.loggedIn) return false;
   try {
-    await api.record.save(buildRecordPayload(record));
+    const res = await api.record.save(buildRecordPayload(record));
+    // 回写云端 dailyRecordId：否则本地缓存仍是临时 id，删除整日记录时找不到云端文档
+    if (res && res.dailyRecordId && record.id !== res.dailyRecordId) {
+      record.id = res.dailyRecordId;
+      if (K) storage.set(K.record + record.date, record);
+    }
     clearPendingDate(record.date);
     return true;
   } catch (e) {
@@ -736,23 +922,18 @@ function useTemplate(id) {
   return t;
 }
 
-// 从训练记录生成模板：跳过未完成组，某动作所有组未完成则跳过整个动作
+// 从训练记录生成模板：保留全部动作与全部训练组（无论是否已完成）
 function templateFromRecord(record, name) {
-  const dayActions = [];
-  (record.dayActions || []).forEach((a) => {
-    const doneSets = (a.sets || []).filter((s) => s.done);
-    if (!doneSets.length) return; // 跳过所有组都未完成的动作
-    dayActions.push({
-      actionId: a.actionId || '',
-      snapshot: a.snapshot || { name: '未知动作', recordType: 'weight_reps' },
-      seat: a.seat || '',
-      handleType: a.handleType || '',
-      sets: doneSets.map((s) => ({
-        weight: s.weight || '',
-        reps: s.reps || ''
-      }))
-    });
-  });
+  const dayActions = (record.dayActions || []).map((a) => ({
+    actionId: a.actionId || '',
+    snapshot: a.snapshot || { name: '未知动作', recordType: 'weight_reps' },
+    seat: a.seat || '',
+    handleType: a.handleType || '',
+    sets: (a.sets || []).map((s) => ({
+      weight: s.weight || '',
+      reps: s.reps || ''
+    }))
+  }));
   if (!dayActions.length) return null;
   return {
     id: uuid(),

@@ -30,7 +30,7 @@ function normalizeSet(s) {
 
 // 整日保存
 async function save(openid, event) {
-  const { date, title, remark, dayActions, clientUpdatedAt } = event;
+  const { date, title, remark, dayActions, clientUpdatedAt, completed } = event;
   if (!DATE_RE.test(date || '')) return err(2001, '日期格式错误');
   if (!Array.isArray(dayActions)) return err(2001, '参数错误');
 
@@ -40,10 +40,10 @@ async function save(openid, event) {
   let recId;
   if (existRes.data.length) {
     recId = existRes.data[0]._id;
-    await col.doc(recId).update({ data: { title: title || '', remark: remark || '', updatedAt: now } });
+    await col.doc(recId).update({ data: { title: title || '', remark: remark || '', completed: !!completed, updatedAt: now } });
   } else {
     const addRes = await col.add({
-      data: { _openid: openid, date, title: title || '', remark: remark || '', createdAt: now, updatedAt: now }
+      data: { _openid: openid, date, title: title || '', remark: remark || '', completed: !!completed, createdAt: now, updatedAt: now }
     });
     recId = addRes._id;
   }
@@ -135,7 +135,7 @@ async function get(openid, event) {
   }
   return ok({
     exists: true,
-    record: { id: record._id, date: record.date, title: record.title || (record.tags || []).join('·'), remark: record.remark, updatedAt: record.updatedAt },
+    record: { id: record._id, date: record.date, title: record.title || (record.tags || []).join('·'), remark: record.remark, completed: !!record.completed, updatedAt: record.updatedAt },
     dayActions: daRes.data.map((d) => ({
       id: d._id,
       actionId: d.actionId,
@@ -162,32 +162,23 @@ async function month(openid, event) {
   const recIds = records.map((r) => r._id);
   const daRes = await db.collection('dayAction').where({ _openid: openid, dailyRecordId: _.in(recIds) }).get();
   const daIds = daRes.data.map((d) => d._id);
-  const doneDaIds = {};
-  const daHasSets = {};
   const daVolume = {};
   if (daIds.length) {
     const srRes = await db.collection('setRecord').where({ _openid: openid, dayActionId: _.in(daIds) }).get();
     srRes.data.forEach((s) => {
-      daHasSets[s.dayActionId] = true;
-      if (s.done) {
-        doneDaIds[s.dayActionId] = true;
-        if (s.weight > 0 && s.reps > 0) {
-          daVolume[s.dayActionId] = (daVolume[s.dayActionId] || 0) + Math.round(s.weight * s.reps * 100) / 100;
-        }
+      if (s.done && s.weight > 0 && s.reps > 0) {
+        daVolume[s.dayActionId] = (daVolume[s.dayActionId] || 0) + Math.round(s.weight * s.reps * 100) / 100;
       }
     });
   }
-  const recHasActions = {};
-  daRes.data.forEach((d) => (recHasActions[d.dailyRecordId] = true));
   const days = records.map((r) => {
-    const hasActions = !!recHasActions[r._id];
-    const done = daRes.data.some((d) => d.dailyRecordId === r._id && doneDaIds[d._id]);
     const volume = daRes.data.reduce((sum, d) => sum + (d.dailyRecordId === r._id ? daVolume[d._id] || 0 : 0), 0);
     return {
       date: r.date,
       title: r.title || (r.tags || []).join('·') || '',
       volume: Math.round(volume * 100) / 100,
-      status: !hasActions ? 'draft' : done ? 'trained' : 'draft'
+      // 训练状态只由整日的 completed 标记控制，单组完成情况不参与
+      status: r.completed ? 'trained' : 'untrained'
     };
   });
   return ok({ days });

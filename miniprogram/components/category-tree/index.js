@@ -64,27 +64,31 @@ Component({
       this.setData({ rows });
     },
 
-    // ---------- 点击：整行折叠/展开 or 选择 ----------
+    // ---------- 点击名称：参与筛选/选择，不改变展开状态 ----------
     onTap(e) {
-      const { path } = e.currentTarget.dataset;
       if (this.data.managing || this.data.dragging) return;
-      const row = (this.data.rows || []).find((r) => r.path === path);
+      const { path, label } = e.currentTarget.dataset;
+      // 「全部」行：清除分类筛选，展示全部动作
       if (path === '__all__') {
-        // 「全部」行：整行点击 = 循环切换全部折叠/展开
+        this.triggerEvent('select', { path, label: '' });
+        return;
+      }
+      this.triggerEvent('select', { path, label });
+    },
+
+    // ---------- 点击三角：折叠/展开 ----------
+    onArrowTap(e) {
+      if (this.data.dragging) return;
+      const { path } = e.currentTarget.dataset;
+      if (path === '__all__') {
         if (this._hasAnyExpanded(this.data.tree)) this.onCollapseAll();
         else this.onExpandAll();
         return;
       }
-      if (row && row.hasChildren) {
-        // 有子节点：整行点击 = 单独切换展开/折叠
-        this._exp[path] = !(this._exp[path] !== false);
-        this.rebuild();
-        return;
-      }
-      // 无子节点：触发筛选
-      const { label } = e.currentTarget.dataset;
-      if (this._exp) this._exp[path] = true;
-      this.triggerEvent('select', { path, label });
+      const row = (this.data.rows || []).find((r) => r.path === path);
+      if (!row || !row.hasChildren) return;
+      this._exp[path] = !(this._exp[path] !== false);
+      this.rebuild();
     },
 
     // ---------- 全部折叠 / 全部展开 ----------

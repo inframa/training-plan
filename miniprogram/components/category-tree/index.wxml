@@ -19,7 +19,9 @@
   >
     <!-- 「全部」行 -->
     <block wx:if="{{item.path === '__all__'}}">
-      <text wx:if="{{item.hasChildren}}" class="ctree-arrow ctree-arrow-all">{{item.expanded ? '▾' : '▸'}}</text>
+      <view wx:if="{{item.hasChildren}}" class="ctree-arrow-hit" catchtap="onArrowTap" data-path="{{item.path}}">
+        <text class="ctree-arrow ctree-arrow-all">{{item.expanded ? '▾' : '▸'}}</text>
+      </view>
       <text wx:else class="ctree-arrow ctree-arrow-placeholder"></text>
       <text class="ctree-label">{{item.label}}</text>
       <view wx:if="{{managing}}" class="ctree-ops" catchtap="noop">
@@ -29,7 +31,9 @@
 
     <!-- 普通分类行 -->
     <block wx:else>
-      <text wx:if="{{item.hasChildren}}" class="ctree-arrow">{{item.expanded ? '▾' : '▸'}}</text>
+      <view wx:if="{{item.hasChildren}}" class="ctree-arrow-hit" catchtap="onArrowTap" data-path="{{item.path}}">
+        <text class="ctree-arrow">{{item.expanded ? '▾' : '▸'}}</text>
+      </view>
       <text wx:else class="ctree-arrow ctree-arrow-placeholder"></text>
       <text class="ctree-label">{{item.label}}</text>
       <view wx:if="{{managing}}" class="ctree-ops" catchtap="noop">

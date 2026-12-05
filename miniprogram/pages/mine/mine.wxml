@@ -53,14 +53,6 @@
       <text>意见反馈</text>
       <text class="muted">›</text>
     </view>
-    <view class="mine-row row between" bindtap="onManagePartTree">
-      <text>身体部位分类管理</text>
-      <text class="muted">›</text>
-    </view>
-    <view class="mine-row row between" bindtap="onRetrySync">
-      <text>同步待上传数据</text>
-      <text class="muted">›</text>
-    </view>
     <view class="mine-row row between" bindtap="onClearCache">
       <text class="danger">清除本地缓存</text>
       <text class="muted">›</text>
@@ -86,7 +78,7 @@
   <view class="card">
     <view class="mine-row row between" bindtap="onAbout">
       <text>关于</text>
-      <text class="muted">v1.0 ›</text>
+      <text class="muted">v1.0.5 ›</text>
     </view>
   </view>
 </view>

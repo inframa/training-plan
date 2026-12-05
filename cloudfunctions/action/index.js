@@ -80,25 +80,43 @@ exports.main = async (event) => {
     // ---- 新建（客户端生成 _id，保证离线创建幂等）----
     if (type === 'create') {
       const action = event.action || {};
+      if (action.recordType === 'seat_reps') action.recordType = 'reps_only'; // 旧类型归一
       const invalid = validate(action);
       if (invalid) return err(2001, invalid);
       const now = Date.now();
-      const data = {
-        _openid: OPENID, // 云函数写库不会自动注入 _openid，必须显式写入，否则 list 的 _openid 过滤命中不到
+      const fields = {
         ...pickActionFields(action),
         name: action.name.trim(),
         archived: !!action.archived,
         imageFileIds: action.imageFileIds || [],
         lastUsedAt: action.lastUsedAt || now,
-        createdAt: now,
         updatedAt: now
       };
       const _id = action.id || undefined;
       if (_id) {
-        const exist = await col.where({ _id, _openid: OPENID }).count();
-        if (exist.total > 0) return ok({ id: _id }); // 幂等：已存在直接成功
-        data._id = _id;
+        let existDoc = null;
+        try {
+          const r = await col.doc(_id).get();
+          existDoc = r && r.data;
+        } catch (e) {
+          existDoc = null; // 文档不存在，走新建
+        }
+        if (existDoc) {
+          if (existDoc._openid === OPENID) return ok({ id: _id }); // 幂等：已存在直接成功
+          if (!existDoc._openid) {
+            // 历史版本写入的孤儿文档（缺少 _openid）：补写归属，避免重建时 _id 冲突导致动作永久同步失败
+            await col.doc(_id).update({ data: { ...fields, _openid: OPENID } });
+            return ok({ id: _id });
+          }
+          return err(2001, '动作 ID 冲突');
+        }
       }
+      const data = {
+        _openid: OPENID, // 云函数写库不会自动注入 _openid，必须显式写入，否则 list 的 _openid 过滤命中不到
+        ...fields,
+        createdAt: now
+      };
+      if (_id) data._id = _id;
       const addRes = await col.add({ data });
       return ok({ id: _id || addRes._id });
     }

@@ -47,7 +47,7 @@
 ### 反馈通道
 - **用户端**：`pages/feedback` 提交反馈（bug / feature / experience / other），查看历史记录与管理员回复
 - **Web 管理台**：[web/admin.html](web/admin.html)（单文件，匿名登录 + ADMIN_KEY 鉴权）
-- **小程序彩蛋**：关于页连续点击版本号 v1.0 七次进入管理员页面
+- **小程序彩蛋**：关于页连续点击版本号 v1.0.5 七次进入管理员页面
 - **云函数**：`feedback`，11 个 action（含管理员增删）：submit / list / listAll / reply / markResolved / delete / stats / checkAdmin / listAdmins / addAdmin / removeAdmin
 - **自动联动**：管理员回复 → 自动标记已处理；标记已处理无回复 → 自动补默认回复
 
@@ -245,7 +245,7 @@ ADMIN_KEY = 你的强随机字符串
 > ⚠️ `admins` 集合有 60 秒内存缓存。增删后立即生效（代码主动清缓存），但最多等 60 秒。
 
 ### 彩蛋触发
-关于页连续点击版本号 **v1.0 七次** → 弹出密钥输入 → 正确后进入 `pages/admin`。
+关于页连续点击版本号 **v1.0.5 七次** → 弹出密钥输入 → 正确后进入 `pages/admin`。
 
 ### Web 管理台使用
 1. 将 `web/admin.html` 部署到云开发静态托管（或本地直接打开）

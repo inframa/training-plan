@@ -55,12 +55,7 @@ Component({
       this.setData({ weeks });
     },
     onTap(e) {
-      const { date, future } = e.currentTarget.dataset;
-      if (future) {
-        this.triggerEvent('futuretap', { date });
-        return;
-      }
-      this.triggerEvent('select', { date });
+      this.triggerEvent('select', { date: e.currentTarget.dataset.date });
     }
   }
 });

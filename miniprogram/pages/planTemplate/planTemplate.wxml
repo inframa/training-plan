@@ -31,4 +31,21 @@
       <view class="pt-tpl-start" data-id="{{item.id}}" catchtap="onStart">开始训练</view>
     </view>
   </view>
+
+  <!-- 选择训练日期 -->
+  <view class="mask" wx:if="{{startSheetVisible}}" bindtap="closeStartSheet"></view>
+  <view class="popup" wx:if="{{startSheetVisible}}">
+    <view class="h2" style="margin-bottom: 20rpx">选择训练日期</view>
+    <picker mode="date" value="{{startDate}}" bindchange="onStartDateChange">
+      <view class="pt-date-row row between">
+        <text>训练日期</text>
+        <text class="pt-date-val">{{startDate}} 周{{startWeek}} ›</text>
+      </view>
+    </picker>
+    <view class="muted" style="margin-top: 16rpx">模板动作将追加到所选日期的训练记录，不会覆盖已有内容</view>
+    <view class="row" style="margin-top: 24rpx">
+      <view class="btn plain flex1" bindtap="onStartToday">今天</view>
+      <view class="btn flex1" style="margin-left: 20rpx" bindtap="confirmStart">开始训练</view>
+    </view>
+  </view>
 </view>

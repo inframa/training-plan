@@ -85,12 +85,23 @@
   text-overflow: ellipsis;
 }
 
+.ctree-arrow-hit {
+  width: 56rpx;
+  align-self: stretch;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .ctree-arrow {
   flex-shrink: 0;
-  width: 40rpx;
+  width: 56rpx;
   text-align: center;
   color: #9AA3AE;
   font-size: 24rpx;
+}
+.ctree-arrow-placeholder {
+  width: 56rpx;
 }
 
 .ctree-arrow-placeholder {

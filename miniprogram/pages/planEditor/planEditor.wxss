@@ -75,7 +75,11 @@
   padding: 12rpx 0;
 }
 
-/* 动作选择弹层 */
+/* 动作选择弹层：左分类树 + 右动作卡片 */
+.pe-picker {
+  height: 85vh;
+  max-height: none;
+}
 .pe-picker-kw {
   background: #f5f6fa;
   border-radius: 12rpx;
@@ -83,15 +87,25 @@
   font-size: 28rpx;
   margin-bottom: 16rpx;
 }
+.pe-picker-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  border: 1rpx solid #eef0f4;
+  border-radius: 12rpx;
+  overflow: hidden;
+}
+.pe-picker-side {
+  width: 200rpx;
+  flex-shrink: 0;
+  height: 100%;
+  background: #fafbfc;
+  border-right: 1rpx solid #eef0f4;
+}
 .pe-picker-list {
-  max-height: 50vh;
-}
-.pe-picker-item {
-  padding: 20rpx 16rpx;
-  border-bottom: 1rpx solid #f0f1f5;
-  font-size: 28rpx;
-}
-.pe-picker-item.on {
-  color: #2e6be6;
-  font-weight: 500;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 12rpx;
+  box-sizing: border-box;
 }

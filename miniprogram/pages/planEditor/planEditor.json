@@ -1,3 +1,7 @@
 {
-  "navigationBarTitleText": "新建模板"
+  "navigationBarTitleText": "新建模板",
+  "usingComponents": {
+    "action-card": "/components/action-card/index",
+    "category-tree": "/components/category-tree/index"
+  }
 }

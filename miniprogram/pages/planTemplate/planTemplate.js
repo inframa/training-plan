@@ -1,9 +1,14 @@
 const store = require('../../store/store');
+const { todayStr, weekDayCN } = require('../../utils/date');
 
 Page({
   data: {
     myTemplates: [],
-    emptyHint: ''
+    emptyHint: '',
+    startSheetVisible: false,
+    startTemplateId: '',
+    startDate: '',
+    startWeek: ''
   },
 
   unsub: null,
@@ -40,18 +45,50 @@ Page({
     });
   },
 
-  // 开始训练 → 用模板创建训练记录并跳转
+  // 开始训练 → 先选择训练日期
   onStart(e) {
     const id = e.currentTarget.dataset.id;
+    const tpl = store.getTemplate(id);
+    if (!tpl) {
+      wx.showToast({ title: '模板不存在', icon: 'none' });
+      return;
+    }
+    const today = todayStr();
+    this.setData({
+      startSheetVisible: true,
+      startTemplateId: id,
+      startDate: today,
+      startWeek: weekDayCN(today)
+    });
+  },
+
+  closeStartSheet() {
+    this.setData({ startSheetVisible: false });
+  },
+
+  onStartDateChange(e) {
+    const date = e.detail.value;
+    this.setData({ startDate: date, startWeek: weekDayCN(date) });
+  },
+
+  onStartToday() {
+    const today = todayStr();
+    this.setData({ startDate: today, startWeek: weekDayCN(today) });
+  },
+
+  // 确认日期 → 模板动作追加到该日训练记录
+  confirmStart() {
+    const id = this.data.startTemplateId;
     const tpl = store.useTemplate(id);
     if (!tpl) {
       wx.showToast({ title: '模板不存在', icon: 'none' });
       return;
     }
-    // 今日已有记录则确认覆盖
-    const today = store.blankRecord ? '' : ''; // 避免未使用警告
+    const date = this.data.startDate;
+    this.setData({ startSheetVisible: false });
     wx.navigateTo({
-      url: '/pages/trainRecord/trainRecord?fromTemplate=' + encodeURIComponent(id)
+      url: '/pages/trainRecord/trainRecord?date=' + encodeURIComponent(date)
+        + '&fromTemplate=' + encodeURIComponent(id)
     });
   },
 

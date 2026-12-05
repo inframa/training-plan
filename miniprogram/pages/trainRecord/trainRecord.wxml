@@ -7,7 +7,7 @@
       <view class="h1">{{dateTitle}}{{date === today ? ' · 今天' : ''}}</view>
       <view class="row" style="gap: 24rpx">
         <text class="link" bindtap="onSaveAsTemplate">存为模板</text>
-        <text class="link danger" bindtap="onDeleteDay">删除整日</text>
+        <text class="link danger" wx:if="{{!completed}}" bindtap="onDeleteDay">删除整日</text>
       </view>
     </view>
     <view class="tr-stats">
@@ -33,8 +33,8 @@
         <text class="muted" wx:if="{{totalSetCount}}">已完成 {{doneSetCount}}/{{totalSetCount}} 组</text>
       </view>
       <view class="tr-status-right">
-        <view wx:if="{{doneSetCount === 0}}" class="tr-status-btn primary" bindtap="markAllDone">标记完成</view>
-        <view wx:else class="tr-status-btn plain" bindtap="markAllUndone">撤销完成</view>
+        <view wx:if="{{completed}}" class="tr-status-btn plain" bindtap="undoFinish">撤销完成</view>
+        <view wx:elif="{{!isFuture}}" class="tr-status-btn primary {{allDone ? '' : 'disabled'}}" bindtap="finishTraining">完成训练</view>
       </view>
     </view>
   </view>
@@ -42,8 +42,8 @@
   <!-- 训练标题与备注 -->
   <view class="card">
     <view class="field-label">训练标题（日历上会显示）</view>
-    <input class="input" style="margin-bottom: 20rpx" placeholder="如：推力日 / 腿日" value="{{title}}" bindinput="onTitleInput" />
-    <input class="input" placeholder="当日备注（可选）" value="{{remark}}" bindinput="onRemark" />
+    <input class="input" style="margin-bottom: 20rpx" placeholder="如：推力日 / 腿日" value="{{title}}" disabled="{{completed}}" bindinput="onTitleInput" />
+    <input class="input" placeholder="当日备注（可选）" value="{{remark}}" disabled="{{completed}}" bindinput="onRemark" />
   </view>
 
   <!-- 动作列表 -->
@@ -55,20 +55,20 @@
         <view class="h2" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{act.snapshot.name}}</view>
         <view class="muted" wx:if="{{act.snapshot.gym || act.snapshot.handleType}}">{{act.snapshot.gym}}{{act.snapshot.gym && act.snapshot.handleType ? ' · ' : ''}}{{act.snapshot.handleType}}</view>
       </view>
-      <text class="op" data-ai="{{ai}}" bindtap="copyLast">复制上次</text>
-      <text class="op danger" data-ai="{{ai}}" bindtap="onRemoveAction">删除</text>
+      <text class="op" wx:if="{{!completed}}" data-ai="{{ai}}" bindtap="copyLast">复制上次</text>
+      <text class="op danger" wx:if="{{!completed}}" data-ai="{{ai}}" bindtap="onRemoveAction">删除</text>
     </view>
 
     <!-- 座椅档位 / 把手类型 -->
     <view class="row tr-seat">
       <text class="muted">座椅档位</text>
-      <input class="input tr-seat-input" placeholder="不适用" value="{{act.seat}}" data-ai="{{ai}}" bindinput="onSeatInput" />
-      <text class="link" wx:if="{{act.seatChanged && act.actionId}}" data-ai="{{ai}}" bindtap="syncSeat">同步到动作库</text>
+      <input class="input tr-seat-input" placeholder="不适用" value="{{act.seat}}" disabled="{{completed}}" data-ai="{{ai}}" bindinput="onSeatInput" />
+      <text class="link" wx:if="{{!completed && act.seatChanged && act.actionId}}" data-ai="{{ai}}" bindtap="syncSeat">同步到动作库</text>
     </view>
     <view class="row tr-seat">
       <text class="muted">把手类型</text>
-      <input class="input tr-seat-input" placeholder="如：V把 / 直杆" value="{{act.handleType}}" data-ai="{{ai}}" bindinput="onHandleInput" />
-      <text class="link" wx:if="{{act.handleChanged && act.actionId}}" data-ai="{{ai}}" bindtap="syncHandle">同步到动作库</text>
+      <input class="input tr-seat-input" placeholder="如：V把 / 直杆" value="{{act.handleType}}" disabled="{{completed}}" data-ai="{{ai}}" bindinput="onHandleInput" />
+      <text class="link" wx:if="{{!completed && act.handleChanged && act.actionId}}" data-ai="{{ai}}" bindtap="syncHandle">同步到动作库</text>
     </view>
 
     <!-- 训练组 -->
@@ -81,6 +81,7 @@
         wx:key="id"
         set="{{set}}"
         type="{{act.snapshot.recordType}}"
+        readonly="{{completed}}"
         data-ai="{{ai}}"
         data-si="{{si}}"
         bind:weighttap="onWeightTap"
@@ -93,7 +94,7 @@
       />
     </view>
 
-    <view class="row tr-act-ops">
+    <view class="row tr-act-ops" wx:if="{{!completed}}">
       <text class="op2" data-ai="{{ai}}" bindtap="addSet">＋ 添加一组</text>
       <text class="op2" data-ai="{{ai}}" bindtap="copyLastSet">复制上一组</text>
       <text class="op2" data-ai="{{ai}}" bindtap="openBatch">批量建组</text>
@@ -102,8 +103,11 @@
     </view>
   </view>
 
-  <!-- 添加动作 -->
-  <view class="btn tr-add" bindtap="openPicker">＋ 添加动作</view>
+  <!-- 添加动作 / 按模板训练 -->
+  <view class="row tr-add-row" wx:if="{{!completed}}">
+    <view class="btn tr-add flex1" bindtap="openPicker">＋ 添加动作</view>
+    <view class="btn plain tr-add flex1" style="margin-left: 20rpx" bindtap="openTemplatePicker">按模板训练</view>
+  </view>
 
   <!-- 空态 -->
   <view class="empty" wx:if="{{!dayActions.length}}">
@@ -147,6 +151,38 @@
     <view wx:if="{{!pickerTreeManaging}}" class="row tr-picker-footer">
       <view class="btn plain flex1" bindtap="onCreateFromPicker">新建动作</view>
       <view class="btn flex1" style="margin-left: 20rpx" bindtap="confirmPicker">添加已选</view>
+    </view>
+  </view>
+
+  <!-- 按模板训练：多选模板合并追加 -->
+  <view class="mask" wx:if="{{showTemplatePicker}}" bindtap="closeTemplatePicker"></view>
+  <view class="popup" wx:if="{{showTemplatePicker}}">
+    <view class="row between" style="margin-bottom: 16rpx">
+      <view class="h2">按模板训练（可多选）</view>
+      <text class="link danger" bindtap="closeTemplatePicker">关闭</text>
+    </view>
+    <view class="tr-template-list">
+      <view
+        wx:for="{{templateList}}"
+        wx:key="id"
+        class="tr-template-item {{templateSelected[item.id] ? 'on' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="onTemplateTap"
+      >
+        <view class="tr-template-check {{templateSelected[item.id] ? 'on' : ''}}"></view>
+        <view class="flex1">
+          <view class="tr-template-name">{{item.name}}</view>
+          <view class="muted">{{item.dayActions.length}} 个动作</view>
+          <view class="tr-template-names" wx:if="{{item.actionNames}}">{{item.actionNames}}</view>
+        </view>
+      </view>
+      <view class="empty" wx:if="{{!templateList.length}}">
+        <view class="muted">还没有训练模板</view>
+      </view>
+    </view>
+    <view class="row" style="margin-top: 20rpx">
+      <view class="btn plain flex1" bindtap="closeTemplatePicker">取消</view>
+      <view class="btn flex1" style="margin-left: 20rpx" bindtap="confirmTemplatePicker">添加到记录</view>
     </view>
   </view>
 
