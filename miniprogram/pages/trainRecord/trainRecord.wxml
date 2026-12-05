@@ -62,12 +62,12 @@
     <!-- 座椅档位 / 把手类型 -->
     <view class="row tr-seat">
       <text class="muted">座椅档位</text>
-      <input class="input tr-seat-input" placeholder="不适用" value="{{act.seat}}" disabled="{{completed}}" data-ai="{{ai}}" bindinput="onSeatInput" />
+      <input class="input tr-seat-input" placeholder="—" value="{{act.seat}}" disabled="{{completed}}" data-ai="{{ai}}" bindinput="onSeatInput" />
       <text class="link" wx:if="{{!completed && act.seatChanged && act.actionId}}" data-ai="{{ai}}" bindtap="syncSeat">同步到动作库</text>
     </view>
     <view class="row tr-seat">
       <text class="muted">把手类型</text>
-      <input class="input tr-seat-input" placeholder="如：V把 / 直杆" value="{{act.handleType}}" disabled="{{completed}}" data-ai="{{ai}}" bindinput="onHandleInput" />
+      <input class="input tr-seat-input" placeholder="—" value="{{act.handleType}}" disabled="{{completed}}" data-ai="{{ai}}" bindinput="onHandleInput" />
       <text class="link" wx:if="{{!completed && act.handleChanged && act.actionId}}" data-ai="{{ai}}" bindtap="syncHandle">同步到动作库</text>
     </view>
 

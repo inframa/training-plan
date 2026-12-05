@@ -34,23 +34,23 @@
     <view class="h2" style="margin-bottom: 20rpx">器械信息（选填）</view>
     <view class="field">
       <view class="field-label">所属健身房</view>
-      <input class="input" placeholder="如：威尔仕" value="{{form.gym}}" data-field="gym" bindinput="onField" />
+      <input class="input" placeholder="xxx健身房" value="{{form.gym}}" data-field="gym" bindinput="onField" />
     </view>
     <view class="field">
-      <view class="field-label">把手类型（默认，可在记录中按次调整）</view>
-      <input class="input" placeholder="如：V把 / 直杆" value="{{form.handleType}}" data-field="handleType" bindinput="onField" />
+      <view class="field-label">把手类型</view>
+      <input class="input" placeholder="竖把/横把" value="{{form.handleType}}" data-field="handleType" bindinput="onField" />
     </view>
     <view class="field">
       <view class="field-label">默认座椅档位</view>
-      <input class="input" placeholder="如：3档；无座椅可不填" value="{{form.defaultSeat}}" data-field="defaultSeat" bindinput="onField" />
+      <input class="input" placeholder="1/2/3/.../无座" value="{{form.defaultSeat}}" data-field="defaultSeat" bindinput="onField" />
     </view>
     <view class="field">
       <view class="field-label">其他器械设置</view>
-      <input class="input" placeholder="如：靠背角度2" value="{{form.otherSettings}}" data-field="otherSettings" bindinput="onField" />
+      <input class="input" placeholder="靠背角度2档" value="{{form.otherSettings}}" data-field="otherSettings" bindinput="onField" />
     </view>
     <view class="field" style="margin-bottom: 0">
       <view class="field-label">动作备注</view>
-      <input class="input" placeholder="动作要点、注意事项" value="{{form.remark}}" data-field="remark" bindinput="onField" />
+      <input class="input" placeholder="点击输入" value="{{form.remark}}" data-field="remark" bindinput="onField" />
     </view>
   </view>
 

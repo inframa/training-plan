@@ -42,6 +42,10 @@
 .pt-tpl-preview {
   font-size: 24rpx;
   margin-top: 6rpx;
+  /* 全部动作名称一行展示，超出屏幕宽度自动省略，随分辨率自适应 */
+  display: block;
+  width: 100%;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

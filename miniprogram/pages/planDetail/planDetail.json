@@ -1,3 +1,7 @@
 {
-  "navigationBarTitleText": "计划模板"
+  "navigationBarTitleText": "计划模板",
+  "usingComponents": {
+    "action-card": "/components/action-card/index",
+    "category-tree": "/components/category-tree/index"
+  }
 }

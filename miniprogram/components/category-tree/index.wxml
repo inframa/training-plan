@@ -46,5 +46,7 @@
 </scroll-view>
 <view wx:if="{{editable}}" class="ctree-foot">
   <text class="ctree-foot-btn primary" bindtap="onToggleManage">{{managing ? '完成' : '管理'}}</text>
+  <!-- 多选模式没有「全部」行，根节点添加入口放在底部 -->
+  <text wx:if="{{managing && multi}}" class="ctree-foot-btn" bindtap="onAddTop">＋ 添加根节点</text>
   <text wx:if="{{managing}}" class="ctree-foot-btn" bindtap="onReset">恢复默认</text>
 </view>

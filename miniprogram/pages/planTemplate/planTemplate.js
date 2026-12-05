@@ -36,7 +36,7 @@ Page({
         name: t.name || '未命名模板',
         actionCount: actions.length,
         setCount: totalSets,
-        preview: actions.slice(0, 2).map((a) => a.snapshot && a.snapshot.name).filter(Boolean).join(' · ')
+        preview: actions.map((a) => (a.snapshot && a.snapshot.name) || '未知动作').join('、')
       };
     });
     this.setData({

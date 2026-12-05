@@ -27,6 +27,44 @@
   gap: 16rpx;
   margin-bottom: 24rpx;
 }
+.pd-add-action {
+  margin-bottom: 24rpx;
+}
+
+/* 动作选择弹层：左分类树 + 右动作卡片 */
+.pd-picker {
+  height: 85vh;
+  max-height: none;
+}
+.pd-picker-kw {
+  background: #f5f6fa;
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+  font-size: 28rpx;
+  margin-bottom: 16rpx;
+}
+.pd-picker-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  border: 1rpx solid #eef0f4;
+  border-radius: 12rpx;
+  overflow: hidden;
+}
+.pd-picker-side {
+  width: 200rpx;
+  flex-shrink: 0;
+  height: 100%;
+  background: #fafbfc;
+  border-right: 1rpx solid #eef0f4;
+}
+.pd-picker-list {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 12rpx;
+  box-sizing: border-box;
+}
 .pd-action {
   padding: 20rpx 24rpx;
 }

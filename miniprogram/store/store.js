@@ -1037,9 +1037,80 @@ async function refreshPartTree() {
   }
 }
 
+// ---------- 部位树保护：被动作使用的部位不允许删除，恢复默认时保留 ----------
+function usedPartLabels() {
+  const used = new Set();
+  (state.library || []).forEach((a) => (a.bodyParts || []).forEach((p) => used.add(p)));
+  return used;
+}
+
+function treeLabelSet(tree) {
+  const set = new Set();
+  const walk = (nodes) => (nodes || []).forEach((n) => {
+    set.add(n.label);
+    walk(n.children);
+  });
+  walk(tree);
+  return set;
+}
+
+// 按标签查找节点及其父路径
+function findPartNode(nodes, label, parentPath) {
+  for (const n of nodes || []) {
+    const path = parentPath ? parentPath + '/' + n.label : n.label;
+    if (n.label === label) return { node: n, parentPath };
+    const hit = findPartNode(n.children, label, path);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+// 把节点插入到指定父路径下，父路径不存在返回 false
+function insertPartNode(tree, parentPath, node) {
+  if (!parentPath) {
+    tree.push(node);
+    return true;
+  }
+  let list = tree;
+  for (const seg of parentPath.split('/')) {
+    const n = (list || []).find((x) => x.label === seg);
+    if (!n) return false;
+    if (!n.children) n.children = [];
+    list = n.children;
+  }
+  list.push(node);
+  return true;
+}
+
 // tree 结构与 DEFAULT_PART_TREE 一致：[{ label, children: [{label}] }]；传 null 恢复默认
+// 返回 false 表示本次变更被拒绝（删除了被动作使用的部位），状态保持不变
 function setPartTree(tree) {
-  const custom = Array.isArray(tree) && tree.length ? tree : null;
+  const isReset = !(Array.isArray(tree) && tree.length);
+  const used = usedPartLabels();
+  const current = getPartTree();
+  const next = isReset ? JSON.parse(JSON.stringify(DEFAULT_PART_TREE)) : JSON.parse(JSON.stringify(tree));
+  const nextLabels = treeLabelSet(next);
+  const missing = [];
+  used.forEach((p) => {
+    if (!nextLabels.has(p)) missing.push(p);
+  });
+
+  if (missing.length && !isReset) {
+    wx.showToast({ title: '「' + missing[0] + '」正被动作使用，无法删除或改名', icon: 'none' });
+    return false;
+  }
+
+  // 恢复默认：把默认树里没有、但仍被动作使用的部位补回（保持原层级，父级不在则挂到根节点）
+  missing.forEach((label) => {
+    const hit = findPartNode(current, label, '');
+    const node = hit ? JSON.parse(JSON.stringify(hit.node)) : { label };
+    if (!hit || !insertPartNode(next, hit.parentPath, node)) next.push(node);
+  });
+  if (isReset && missing.length) {
+    wx.showToast({ title: '已恢复默认，并保留被动作使用的部位', icon: 'none' });
+  }
+
+  const custom = isReset && !missing.length ? null : next;
   state.partTree = custom;
   if (K) {
     if (custom) storage.set(K.partTree, { tree: custom, updatedAt: Date.now(), synced: false });
@@ -1047,6 +1118,7 @@ function setPartTree(tree) {
   }
   notify();
   pushPartTree();
+  return true;
 }
 
 module.exports = {
