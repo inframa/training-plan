@@ -11,7 +11,18 @@ Page({
     action: null,
     typeLabel: '',
     viewUrls: [],
-    history: null, // { date, setsText, volume }
+    historyList: [],
+    historyError: false,
+    showHistorySheet: false,
+    histItems: [],
+    histPage: 0,
+    histHasMore: false,
+    histLoading: false,
+    histError: false,
+    histTotal: 0,
+    histPages: [],
+    histStart: '',
+    histEnd: '',
     fields: []
   },
   unsub: null,
@@ -52,27 +63,144 @@ Page({
     this.loadHistory();
   },
 
+  historyQuery(page, filtered) {
+    const action = this.data.action || {};
+    const q = { actionId: this.data.id, snapshotName: action.name || '', page, pageSize: 5 };
+    if (filtered) {
+      if (this.data.histStart) q.startDate = this.data.histStart;
+      if (this.data.histEnd) q.endDate = this.data.histEnd;
+    }
+    return q;
+  },
+
+  formatHistory(res) {
+    return (res.items || []).map((it) => ({
+      ...it,
+      setsText: (it.sets || [])
+        .map((s) => (s.weight != null ? s.weight + 'kg×' : '') + (s.reps != null ? s.reps + '次' : ''))
+        .join('，')
+    }));
+  },
+
+  // 卡片预览：最近 5 条
   async loadHistory() {
+    if (this._historyLoading) return;
+    this._historyLoading = true;
     try {
-      const res = await api.record.lastAction({
-        actionId: this.data.id,
-        beforeDate: dateAfterToday()
-      });
-      if (!res.found) {
-        this.setData({ history: null });
-        return;
-      }
-      const setsText = (res.dayAction.sets || []).map((s) => (s.weight != null ? s.weight + 'kg×' : '') + (s.reps != null ? s.reps + '次' : '')).join('，');
-      let volume = 0;
-      (res.dayAction.sets || []).forEach((s) => {
-        if (s.done && s.weight != null && s.reps != null) volume += s.weight * s.reps;
-      });
+      const res = await api.record.actionHistory(this.historyQuery(0, false));
+      this.setData({ historyList: this.formatHistory(res), historyError: false });
+    } catch (e) {
+      this.setData({ historyList: [], historyError: true });
+    } finally {
+      this._historyLoading = false;
+    }
+  },
+
+  onRetryHistory() {
+    this.loadHistory();
+  },
+
+  // ---------- 训练历史详情弹窗：按日期分页，一页 5 条 ----------
+  openHistory() {
+    this.setData({
+      showHistorySheet: true,
+      histItems: [],
+      histPage: 0,
+      histHasMore: false,
+      histError: false,
+      histTotal: 0,
+      histPages: [],
+      histStart: '',
+      histEnd: ''
+    });
+    this.loadHistoryPage(0);
+  },
+
+  closeHistory() {
+    this.setData({ showHistorySheet: false });
+  },
+
+  async loadHistoryPage(page) {
+    if (this._histLoading) return;
+    this._histLoading = true;
+    this.setData({ histLoading: true, histError: false });
+    try {
+      const res = await api.record.actionHistory(this.historyQuery(page, true));
+      const total = res.total || 0;
       this.setData({
-        history: { date: res.date, setsText, volume: Math.round(volume * 100) / 100 }
+        histItems: this.formatHistory(res),
+        histPage: page,
+        histHasMore: !!res.hasMore,
+        histTotal: total,
+        histPages: this.buildHistPages(page, total),
+        histLoading: false
       });
     } catch (e) {
-      this.setData({ history: null });
+      this.setData({ histLoading: false, histError: true });
+    } finally {
+      this._histLoading = false;
     }
+  },
+
+  // 生成页码：总数 ≤7 全部展示，否则首尾 + 当前页附近，中间以省略号连接
+  buildHistPages(page, total) {
+    const totalPages = Math.max(1, Math.ceil(total / 5));
+    const pages = [];
+    if (totalPages <= 7) {
+      for (let i = 0; i < totalPages; i++) {
+        pages.push({ key: 'p' + i, label: i + 1, page: i, active: i === page });
+      }
+      return pages;
+    }
+    const nums = Array.from(new Set([0, totalPages - 1, page - 1, page, page + 1]))
+      .filter((n) => n >= 0 && n < totalPages)
+      .sort((a, b) => a - b);
+    let prev = -1;
+    nums.forEach((n) => {
+      if (n - prev > 1) pages.push({ key: 'd' + n, dots: true });
+      pages.push({ key: 'p' + n, label: n + 1, page: n, active: n === page });
+      prev = n;
+    });
+    return pages;
+  },
+
+  onHistPrev() {
+    if (this.data.histPage > 0) this.loadHistoryPage(this.data.histPage - 1);
+  },
+
+  onHistNext() {
+    if (this.data.histHasMore) this.loadHistoryPage(this.data.histPage + 1);
+  },
+
+  onHistPageTap(e) {
+    const p = Number(e.currentTarget.dataset.page);
+    if (!isNaN(p) && p !== this.data.histPage) this.loadHistoryPage(p);
+  },
+
+  // ---------- 日期筛选 ----------
+  onHistStartChange(e) {
+    const v = e.detail.value;
+    if (this.data.histEnd && v > this.data.histEnd) {
+      wx.showToast({ title: '开始日期不能晚于结束日期', icon: 'none' });
+      return;
+    }
+    this.setData({ histStart: v });
+    this.loadHistoryPage(0);
+  },
+
+  onHistEndChange(e) {
+    const v = e.detail.value;
+    if (this.data.histStart && v < this.data.histStart) {
+      wx.showToast({ title: '结束日期不能早于开始日期', icon: 'none' });
+      return;
+    }
+    this.setData({ histEnd: v });
+    this.loadHistoryPage(0);
+  },
+
+  onHistClearDate() {
+    this.setData({ histStart: '', histEnd: '' });
+    this.loadHistoryPage(0);
   },
 
   onPreview() {
@@ -145,9 +273,3 @@ Page({
   }
 });
 
-function dateAfterToday() {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  const p = (n) => (n < 10 ? '0' + n : '' + n);
-  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
-}

@@ -29,14 +29,22 @@
     </view>
   </view>
 
-  <!-- 最近一次训练 -->
+  <!-- 训练历史（最近 5 条，详情查看全部） -->
   <view class="card">
-    <view class="h2" style="margin-bottom: 12rpx">最近一次训练</view>
-    <block wx:if="{{history}}">
-      <view class="muted">{{history.date}}</view>
-      <view style="margin-top: 8rpx">{{history.setsText || '（无完成组数据）'}}</view>
-      <view class="muted" style="margin-top: 8rpx" wx:if="{{history.volume}}">容量 {{history.volume}} kg·次</view>
+    <view class="row between" style="margin-bottom: 12rpx">
+      <view class="h2">训练历史</view>
+      <text class="ad-hist-link" bindtap="openHistory">详情 ›</text>
+    </view>
+    <block wx:if="{{historyList.length}}">
+      <view class="ad-hist" wx:for="{{historyList}}" wx:key="key">
+        <view class="row between">
+          <text class="muted">{{item.date}}</text>
+          <text class="muted" wx:if="{{item.volume}}">容量 {{item.volume}} kg·次</text>
+        </view>
+        <view style="margin-top: 8rpx">{{item.setsText || '（无组数据）'}}</view>
+      </view>
     </block>
+    <view class="muted" wx:elif="{{historyError}}" bindtap="onRetryHistory">加载失败，点击重试</view>
     <view class="muted" wx:else>暂无历史记录</view>
   </view>
 
@@ -47,6 +55,53 @@
     <view class="btn plain flex1" bindtap="onArchive">{{action.archived ? '恢复' : '归档'}}</view>
   </view>
   <view class="btn-danger" style="margin-top: 24rpx" bindtap="onDelete">删除动作</view>
+
+  <!-- 训练历史详情弹窗：按日期分页，一页 5 条 -->
+  <view class="mask" wx:if="{{showHistorySheet}}" bindtap="closeHistory"></view>
+  <view class="popup ad-hist-popup" wx:if="{{showHistorySheet}}">
+    <view class="row between" style="margin-bottom: 16rpx">
+      <view class="h2">训练历史</view>
+      <text class="link danger" bindtap="closeHistory">关闭</text>
+    </view>
+    <!-- 日期筛选 -->
+    <view class="row ad-hist-filter">
+      <picker mode="date" value="{{histStart}}" bindchange="onHistStartChange">
+        <view class="ad-hist-date {{histStart ? '' : 'is-empty'}}">{{histStart || '开始日期'}}</view>
+      </picker>
+      <text class="muted">至</text>
+      <picker mode="date" value="{{histEnd}}" bindchange="onHistEndChange">
+        <view class="ad-hist-date {{histEnd ? '' : 'is-empty'}}">{{histEnd || '结束日期'}}</view>
+      </picker>
+      <text class="ad-hist-clear" wx:if="{{histStart || histEnd}}" bindtap="onHistClearDate">清除</text>
+    </view>
+    <view class="muted ad-hist-total">共 {{histTotal}} 条记录</view>
+    <scroll-view scroll-y class="ad-hist-popup-list">
+      <view class="ad-hist" wx:for="{{histItems}}" wx:key="key">
+        <view class="row between">
+          <text class="muted">{{item.date}}</text>
+          <text class="muted" wx:if="{{item.volume}}">容量 {{item.volume}} kg·次</text>
+        </view>
+        <view style="margin-top: 8rpx">{{item.setsText || '（无组数据）'}}</view>
+      </view>
+      <view class="muted" wx:if="{{histError}}">加载失败，请重试</view>
+      <view class="empty" wx:elif="{{!histLoading && !histItems.length}}">
+        <view class="muted">暂无历史记录</view>
+      </view>
+    </scroll-view>
+    <view class="row ad-hist-pager" wx:if="{{histTotal > 0}}">
+      <view class="ad-page-btn {{histPage <= 0 ? 'ad-pager-off' : ''}}" bindtap="onHistPrev">‹</view>
+      <block wx:for="{{histPages}}" wx:key="key">
+        <view wx:if="{{item.dots}}" class="ad-page-dots">…</view>
+        <view
+          wx:else
+          class="ad-page-btn {{item.active ? 'on' : ''}}"
+          data-page="{{item.page}}"
+          bindtap="onHistPageTap"
+        >{{item.label}}</view>
+      </block>
+      <view class="ad-page-btn {{histHasMore ? '' : 'ad-pager-off'}}" bindtap="onHistNext">›</view>
+    </view>
+  </view>
 </view>
 
 <view class="empty" wx:else>

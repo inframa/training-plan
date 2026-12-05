@@ -20,8 +20,13 @@ function lastAction(params) {
   return callCloud('record', { type: 'lastAction', ...params });
 }
 
+// 动作训练历史（按日期倒序分页，每页默认 5 条）
+function actionHistory(params) {
+  return callCloud('record', { type: 'actionHistory', ...params });
+}
+
 function remove(dailyRecordId) {
   return callCloud('record', { type: 'delete', dailyRecordId });
 }
 
-module.exports = { save, get, month, lastAction, remove };
+module.exports = { save, get, month, lastAction, actionHistory, remove };

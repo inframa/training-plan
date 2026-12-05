@@ -221,6 +221,77 @@ async function lastAction(openid, event) {
   });
 }
 
+// 动作训练历史：按训练日期倒序分页（每页默认 5 条）
+async function actionHistory(openid, event) {
+  const { actionId, snapshotName } = event;
+  if (!actionId && !snapshotName) return err(2001, '参数错误');
+  const page = Math.max(0, parseInt(event.page, 10) || 0);
+  const pageSize = Math.min(20, Math.max(1, parseInt(event.pageSize, 10) || 5));
+  const startDate = DATE_RE.test(event.startDate || '') ? event.startDate : '';
+  const endDate = DATE_RE.test(event.endDate || '') ? event.endDate : '';
+  const where = { _openid: openid };
+  if (actionId) where.actionId = actionId;
+  else where['snapshot.name'] = snapshotName;
+
+  // 单用户数据量有限，一次取上限 1000 条后按训练日期倒序分页
+  // 不使用 orderBy，按训练日期在内存中排序，避免缺少组合索引导致查询失败
+  let daRes = await db.collection('dayAction').where(where).limit(1000).get();
+  // 老数据可能缺少 actionId：按动作名兜底再查一次
+  if (!daRes.data.length && snapshotName) {
+    daRes = await db.collection('dayAction').where({ _openid: openid, 'snapshot.name': snapshotName }).limit(1000).get();
+  }
+  if (!daRes.data.length) return ok({ items: [], hasMore: false });
+
+  const recIds = Array.from(new Set(daRes.data.map((d) => d.dailyRecordId)));
+  const dateOfRec = {};
+  // in 查询每批最多 100 个 id
+  for (let i = 0; i < recIds.length; i += 100) {
+    const batch = recIds.slice(i, i + 100);
+    const recRes = await db.collection('dailyRecord').where({ _openid: openid, _id: _.in(batch) }).get();
+    recRes.data.forEach((r) => (dateOfRec[r._id] = r.date));
+  }
+
+  const list = daRes.data
+    .filter((d) => dateOfRec[d.dailyRecordId])
+    .map((d) => ({ da: d, date: dateOfRec[d.dailyRecordId] }))
+    .filter((x) => (!startDate || x.date >= startDate) && (!endDate || x.date <= endDate))
+    .sort((a, b) => {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return (b.da.createdAt || 0) - (a.da.createdAt || 0);
+    });
+
+  const total = list.length;
+  const start = page * pageSize;
+  const pageItems = list.slice(start, start + pageSize);
+  const hasMore = start + pageSize < total;
+  const ids = pageItems.map((x) => x.da._id);
+  let setsByDa = {};
+  if (ids.length) {
+    const srRes = await db.collection('setRecord').where({ _openid: openid, dayActionId: _.in(ids) }).get();
+    srRes.data.forEach((s) => {
+      if (!setsByDa[s.dayActionId]) setsByDa[s.dayActionId] = [];
+      setsByDa[s.dayActionId].push(s);
+    });
+  }
+
+  const items = pageItems.map((x, i) => {
+    const sets = (setsByDa[x.da._id] || []).slice().sort((a, b) => a.setIndex - b.setIndex);
+    let volume = 0;
+    sets.forEach((s) => {
+      if (s.done && s.weight > 0 && s.reps > 0) volume += s.weight * s.reps;
+    });
+    return {
+      key: x.date + '-' + (start + i),
+      date: x.date,
+      seat: x.da.seat || '',
+      volume: Math.round(volume * 100) / 100,
+      sets: sets.map((s) => ({ setIndex: s.setIndex, weight: s.weight, reps: s.reps, done: !!s.done, remark: s.remark || '' }))
+    };
+  });
+
+  return ok({ items, hasMore, total, page, pageSize });
+}
+
 // 删除整日记录（含动作与组）
 async function removeDay(openid, event) {
   if (!event.dailyRecordId) return err(2001, '参数错误');
@@ -249,6 +320,8 @@ exports.main = async (event) => {
         return await month(OPENID, event);
       case 'lastAction':
         return await lastAction(OPENID, event);
+      case 'actionHistory':
+        return await actionHistory(OPENID, event);
       case 'delete':
         return await removeDay(OPENID, event);
       default:
